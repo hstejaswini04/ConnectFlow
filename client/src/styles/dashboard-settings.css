@@ -1,0 +1,28 @@
+.cf-dashboard-settings {
+  position: fixed;
+  right: 20px;
+  bottom: 90px;
+  z-index: 30;
+}
+
+.cf-dashboard-settings .cf-settings-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--sidebar, #182334);
+  color: var(--accent, #38bfa9);
+  border: 1px solid var(--border, #334155);
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.15);
+}
+
+.cf-dashboard-settings .cf-settings-button:hover {
+  background: var(--accent, #38bfa9);
+  color: #101827;
+}
+
+@media (max-width: 700px) {
+  .cf-dashboard-settings {
+    right: 15px;
+    bottom: 85px;
+  }
+}

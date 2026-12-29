@@ -1,0 +1,96 @@
+/* SIDEBAR PROFILE ACTIONS */
+
+.sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-profile .profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-profile .profile-info strong,
+.sidebar-profile .profile-info span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+/* SETTINGS AND LOGOUT BUTTONS */
+
+.sidebar-profile-actions .cf-settings-button,
+.sidebar-profile-actions .logout-button {
+  position: static;
+
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+
+  width: 36px;
+  height: 36px;
+  padding: 0;
+
+  border: none;
+  border-radius: 10px;
+
+  background: transparent;
+  color: var(--muted, #94a3b8);
+
+  box-shadow: none;
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.sidebar-profile-actions .cf-settings-button:hover {
+  background: rgba(56, 191, 169, 0.12);
+  color: var(--accent, #38bfa9);
+}
+
+.sidebar-profile-actions .logout-button:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.sidebar-profile-actions button:focus-visible {
+  outline: 2px solid var(--accent, #38bfa9);
+  outline-offset: 3px;
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .sidebar-profile {
+    gap: 9px;
+  }
+
+  .sidebar-profile-actions {
+    gap: 2px;
+  }
+
+  .sidebar-profile-actions .cf-settings-button,
+  .sidebar-profile-actions .logout-button {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-profile-actions button {
+    transition: none;
+  }
+}

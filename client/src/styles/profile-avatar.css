@@ -1,0 +1,145 @@
+/* PROFILE AVATAR */
+
+.cf-avatar-wrapper {
+  position: relative;
+  flex-shrink: 0;
+  width: 86px;
+  height: 86px;
+}
+
+.cf-avatar-camera {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+
+  display: grid;
+  place-items: center;
+
+  width: 32px;
+  height: 32px;
+  padding: 0;
+
+  border: 3px solid var(--profile-surface);
+  border-radius: 50%;
+
+  background: var(--profile-accent);
+  color: #101827;
+
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.cf-avatar-camera:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+/* HIDDEN FILE INPUT */
+
+.cf-profile-section > input[type="file"][hidden] {
+  display: none;
+}
+
+/* AVATAR ACTIONS */
+
+.cf-avatar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cf-avatar-upload,
+.cf-avatar-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 11px 15px;
+
+  border: 1px solid transparent;
+  border-radius: 10px;
+
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.cf-avatar-upload {
+  background: var(--profile-accent);
+  color: #101827;
+}
+
+.cf-avatar-upload:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.cf-avatar-remove {
+  border-color: rgba(239, 68, 68, 0.25);
+  background: rgba(239, 68, 68, 0.08);
+  color: #f87171;
+}
+
+.cf-avatar-remove:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+}
+
+/* FEEDBACK ABOVE FOOTER */
+
+.cf-profile-feedback {
+  flex-shrink: 0;
+  padding: 8px 24px 14px;
+  border-top: 1px solid var(--profile-border);
+}
+
+.cf-profile-feedback .cf-profile-alert {
+  margin-top: 0;
+}
+
+/* LIGHT MODE */
+
+:root[data-theme="light"] .cf-avatar-remove {
+  color: #b91c1c;
+}
+
+:root[data-theme="light"] .cf-profile-alert.error {
+  color: #b91c1c;
+}
+
+:root[data-theme="light"] .cf-profile-alert.success {
+  color: #047857;
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .cf-avatar-actions {
+    gap: 8px;
+  }
+
+  .cf-avatar-upload,
+  .cf-avatar-remove {
+    flex: 1;
+  }
+
+  .cf-profile-feedback {
+    padding: 8px 16px 12px;
+  }
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-avatar-camera,
+  .cf-avatar-upload,
+  .cf-avatar-remove {
+    transition: none;
+  }
+}
