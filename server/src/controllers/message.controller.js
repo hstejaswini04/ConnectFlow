@@ -50,9 +50,10 @@ export const getMessages = async (req, res, next) => {
       });
     }
 
+    // Correct argument order
     const result = await getMessageHistory(
-      req.user._id,
       idResult.data,
+      req.user._id,
       queryResult.data
     );
 
