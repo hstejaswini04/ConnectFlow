@@ -1,35 +1,139 @@
-import nodemailer from "nodemailer";
 
-let transporter;
+const BREVO_API_URL =
+  "https://api.brevo.com/v3/smtp/email";
 
-const getTransporter = () => {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    throw new Error("SMTP credentials are missing");
+const getEmailConfig = () => {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+
+  const senderEmail =
+    process.env.BREVO_SENDER_EMAIL?.trim();
+
+  const senderName =
+    process.env.BREVO_SENDER_NAME?.trim() ||
+    "ConnectFlow";
+
+  if (!apiKey || !senderEmail) {
+    throw new Error(
+      "Brevo email configuration is missing"
+    );
   }
 
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port: Number(process.env.SMTP_PORT || 587),
-      secure: process.env.SMTP_SECURE === "true",
-      requireTLS: true,
+  return {
+    apiKey,
+    senderEmail,
+    senderName,
+  };
+};
 
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
+const sendBrevoRequest = async (payload) => {
+  const { apiKey } = getEmailConfig();
+
+  let response;
+
+  try {
+    response = await fetch(BREVO_API_URL, {
+      method: "POST",
+
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": apiKey,
       },
 
-      connectionTimeout: 15000,
-      greetingTimeout: 15000,
-      socketTimeout: 20000,
+      body: JSON.stringify(payload),
+
+      signal: AbortSignal.timeout(20000),
     });
+  } catch (error) {
+    const requestError = new Error(
+      "Unable to connect to the email service"
+    );
+
+    requestError.code =
+      error.name === "TimeoutError" ||
+      error.name === "AbortError"
+        ? "ETIMEDOUT"
+        : "EMAIL_NETWORK_ERROR";
+
+    throw requestError;
   }
 
-  return transporter;
+  const result = await response
+    .json()
+    .catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error(
+      `Brevo email request failed (${response.status})`
+    );
+
+    error.code = `BREVO_${response.status}`;
+
+    console.error(
+      "Brevo email delivery failed:",
+      response.status
+    );
+
+    throw error;
+  }
+
+  return result;
 };
 
 export const verifyEmailConnection = async () => {
-  await getTransporter().verify();
+  const {
+    apiKey,
+    senderEmail,
+    senderName,
+  } = getEmailConfig();
+
+  // Sandbox mode validates the email request
+  // without sending an actual email.
+
+  const response = await fetch(BREVO_API_URL, {
+    method: "POST",
+
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      "api-key": apiKey,
+    },
+
+    body: JSON.stringify({
+      sender: {
+        name: senderName,
+        email: senderEmail,
+      },
+
+      to: [
+        {
+          email: senderEmail,
+        },
+      ],
+
+      subject: "ConnectFlow email configuration test",
+
+      textContent:
+        "ConnectFlow email configuration validation.",
+
+      headers: {
+        "X-Sib-Sandbox": "drop",
+      },
+    }),
+
+    signal: AbortSignal.timeout(20000),
+  });
+
+  if (!response.ok) {
+    const error = new Error(
+      `Brevo verification failed (${response.status})`
+    );
+
+    error.code = `BREVO_${response.status}`;
+
+    throw error;
+  }
+
   return true;
 };
 
@@ -38,11 +142,28 @@ export const sendOTPEmail = async ({
   otp,
   purpose = "verification",
 }) => {
+  const { senderEmail, senderName } =
+    getEmailConfig();
+
+  if (
+    typeof email !== "string" ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      email.trim()
+    )
+  ) {
+    throw new Error("Invalid recipient email");
+  }
+
   if (!/^\d{6}$/.test(String(otp))) {
     throw new Error("Invalid OTP format");
   }
 
-  if (!["verification", "password-reset"].includes(purpose)) {
+  if (
+    !["verification", "password-reset"].includes(
+      purpose
+    )
+  ) {
     throw new Error("Invalid email purpose");
   }
 
@@ -59,6 +180,13 @@ export const sendOTPEmail = async ({
   const expiry = Number(
     process.env.OTP_EXPIRY_MINUTES || 10
   );
+
+  if (
+    !Number.isFinite(expiry) ||
+    expiry <= 0
+  ) {
+    throw new Error("Invalid OTP expiry configuration");
+  }
 
   const html = `
     <!DOCTYPE html>
@@ -92,6 +220,7 @@ export const sendOTPEmail = async ({
               font-size:30px;
               letter-spacing:-1px;
               text-align:center;
+              color:#f1f5f9;
             ">
               Connect<span style="color:#38bfa9;">Flow</span>
             </h1>
@@ -100,6 +229,7 @@ export const sendOTPEmail = async ({
               font-size:23px;
               text-align:center;
               margin-bottom:15px;
+              color:#f1f5f9;
             ">
               ${title}
             </h2>
@@ -128,7 +258,11 @@ export const sendOTPEmail = async ({
                 letter-spacing:2px;
                 margin:0 0 15px;
               ">
-                YOUR VERIFICATION CODE
+                ${
+                  isReset
+                    ? "YOUR PASSWORD RESET CODE"
+                    : "YOUR VERIFICATION CODE"
+                }
               </p>
 
               <div style="
@@ -176,12 +310,12 @@ export const sendOTPEmail = async ({
             ">
 
             <p style="
-              color:#64748b;
+              color:#94a3b8;
               text-align:center;
               font-size:11px;
               line-height:1.8;
             ">
-              ConnectFlow — Conversations without boundaries.
+              ConnectFlow &mdash; Conversations without boundaries.
               <br>
               This is an automated email.
             </p>
@@ -200,7 +334,7 @@ ${title}
 
 ${description}
 
-Your verification code is: ${otp}
+Your ${isReset ? "password reset" : "verification"} code is: ${otp}
 
 This code is valid for ${expiry} minutes.
 
@@ -210,20 +344,32 @@ If you did not request this code,
 you can safely ignore this email.
   `;
 
-  const result = await getTransporter().sendMail({
-    from: {
-      name: process.env.EMAIL_FROM_NAME || "ConnectFlow",
-      address: process.env.SMTP_USER,
+  const result = await sendBrevoRequest({
+    sender: {
+      name: senderName,
+      email: senderEmail,
     },
 
-    to: email,
+    to: [
+      {
+        email: email.trim(),
+      },
+    ],
 
     subject: isReset
-      ? "ConnectFlow — Password reset code"
-      : "ConnectFlow — Verify your email",
+      ? "ConnectFlow - Password reset code"
+      : "ConnectFlow - Verify your email",
 
-    text,
-    html,
+    textContent: text,
+
+    htmlContent: html,
+
+    tags: [
+      "connectflow",
+      isReset
+        ? "password-reset"
+        : "email-verification",
+    ],
   });
 
   return {
