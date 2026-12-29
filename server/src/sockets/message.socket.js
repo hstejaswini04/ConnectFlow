@@ -1,7 +1,12 @@
 import Conversation from "../models/Conversation.js";
+import Message from "../models/Message.js";
 
 import {
   saveMessage,
+  editMessage,
+  deleteMessageForMe,
+  unsendMessage,
+  getVisibleMessageFilter,
 } from "../services/message.service.js";
 
 import {
@@ -10,111 +15,331 @@ import {
 
 import {
   sendMessageSchema,
+  editMessageSchema,
+  messageIdSchema,
 } from "../validators/chat.validator.js";
 
 import {
   requireActiveSocket,
 } from "./socketAuth.js";
 
-export const registerMessageEvents = (io, socket) => {
-  const userId = socket.data.auth.userId;
+const getAck = (callback) =>
+  typeof callback === "function"
+    ? callback
+    : () => {};
 
-  socket.on("message:send", async (payload, callback) => {
-    const acknowledge =
-      typeof callback === "function"
-        ? callback
-        : () => {};
+const getErrorMessage = (error) =>
+  error.statusCode && error.statusCode < 500
+    ? error.message
+    : "Message operation failed.";
 
-    try {
-      await requireActiveSocket(socket);
+const updateUnreadCounts = async (
+  io,
+  conversationId
+) => {
+  const conversation =
+    await Conversation.findById(conversationId);
 
-      const result =
-        sendMessageSchema.safeParse(payload);
+  if (!conversation) return;
 
-      if (!result.success) {
-        return acknowledge({
-          success: false,
-          message: "Invalid message data",
-        });
-      }
+  await Promise.all(
+    conversation.members.map(async (member) => {
+      const userId = String(member.userId);
 
-      const { message, created } =
-        await saveMessage(userId, result.data);
+      const unreadCount = await getUnreadCount(
+        conversation,
+        userId
+      );
 
-      const conversation =
-        await Conversation.findById(
-          result.data.conversationId
-        );
+      io.to(`user:${userId}`).emit(
+        "conversation:unread",
+        {
+          conversationId: String(conversationId),
+          unreadCount,
+        }
+      );
+    })
+  );
+};
 
-      if (!conversation) {
-        return acknowledge({
-          success: false,
-          message: "Conversation not found",
-        });
-      }
+const safelyUpdateUnread = async (
+  io,
+  conversationId
+) => {
+  try {
+    await updateUnreadCounts(io, conversationId);
+  } catch (error) {
+    console.error(
+      "Unread synchronization failed:",
+      error.name
+    );
+  }
+};
 
-      const messageData = message.toJSON();
+// SEND ONLY TO MEMBERS WHO CAN VIEW THE MESSAGE
 
-      if (created) {
-        const rooms = conversation.members.map(
-          (member) =>
-            `user:${member.userId.toString()}`
-        );
+const emitVisibleMessage = async (
+  io,
+  conversationId,
+  messageId,
+  event
+) => {
+  const conversation =
+    await Conversation.findById(conversationId);
 
-        io.to(rooms).emit(
-          "message:new",
-          messageData
-        );
-      }
+  if (!conversation) return;
 
-      acknowledge({
-        success: true,
-        message: messageData,
-        created,
-      });
+  await Promise.all(
+    conversation.members.map(async (member) => {
+      const userId = String(member.userId);
 
-      if (created) {
-        try {
-          await Promise.all(
-            conversation.members.map(
-              async (member) => {
-                const memberId =
-                  member.userId.toString();
+      const filter = getVisibleMessageFilter(
+        conversation,
+        userId
+      );
 
-                const unreadCount =
-                  await getUnreadCount(
-                    conversation,
-                    memberId
-                  );
+      const message = await Message.findOne({
+        ...filter,
+        _id: messageId,
+      }).populate([
+        {
+          path: "senderId",
+          select: "name username avatar",
+        },
+        {
+          path: "replyTo",
+          select: "content senderId deletedAt createdAt",
+          match: {
+            ...filter,
+            deletedAt: null,
+          },
+          populate: {
+            path: "senderId",
+            select: "name username avatar",
+          },
+        },
+      ]);
 
-                io.to(`user:${memberId}`).emit(
-                  "conversation:unread",
-                  {
-                    conversationId:
-                      conversation._id.toString(),
-                    unreadCount,
-                  }
-                );
-              }
-            )
+      if (!message) return;
+
+      io.to(`user:${userId}`).emit(
+        event,
+        message.toJSON()
+      );
+    })
+  );
+};
+
+export const registerMessageEvents = (
+  io,
+  socket
+) => {
+  const userId = String(
+    socket.data.auth.userId
+  );
+
+  // SEND MESSAGE
+
+  socket.on(
+    "message:send",
+    async (payload, callback) => {
+      const ack = getAck(callback);
+
+      try {
+        await requireActiveSocket(socket);
+
+        const result =
+          sendMessageSchema.safeParse(payload);
+
+        if (!result.success) {
+          return ack({
+            success: false,
+            message: "Invalid message data.",
+          });
+        }
+
+        const { message, created } =
+          await saveMessage(
+            userId,
+            result.data
           );
-        } catch (error) {
-          console.error(
-            "Unread count update failed:",
-            error.name
+
+        if (created) {
+          await emitVisibleMessage(
+            io,
+            result.data.conversationId,
+            message._id,
+            "message:new"
           );
         }
-      }
-    } catch (error) {
-      acknowledge({
-        success: false,
 
-        message:
-          error.statusCode &&
-          error.statusCode < 500
-            ? error.message
-            : "Unable to send message",
-      });
+        ack({
+          success: true,
+          message: message.toJSON(),
+          created,
+        });
+
+        if (created) {
+          await safelyUpdateUnread(
+            io,
+            result.data.conversationId
+          );
+        }
+      } catch (error) {
+        ack({
+          success: false,
+          message: getErrorMessage(error),
+        });
+      }
     }
-  });
+  );
+
+  // EDIT MESSAGE
+
+  socket.on(
+    "message:edit",
+    async (payload, callback) => {
+      const ack = getAck(callback);
+
+      try {
+        await requireActiveSocket(socket);
+
+        const result =
+          editMessageSchema.safeParse(payload);
+
+        if (!result.success) {
+          return ack({
+            success: false,
+            message: "Invalid message data.",
+          });
+        }
+
+        const { message, conversation } =
+          await editMessage(
+            userId,
+            result.data.messageId,
+            result.data.content
+          );
+
+        await emitVisibleMessage(
+          io,
+          conversation._id,
+          message._id,
+          "message:updated"
+        );
+
+        ack({
+          success: true,
+          message: message.toJSON(),
+        });
+      } catch (error) {
+        ack({
+          success: false,
+          message: getErrorMessage(error),
+        });
+      }
+    }
+  );
+
+  // DELETE MESSAGE FOR CURRENT USER
+
+  socket.on(
+    "message:delete-for-me",
+    async (payload, callback) => {
+      const ack = getAck(callback);
+
+      try {
+        await requireActiveSocket(socket);
+
+        const result =
+          messageIdSchema.safeParse(payload);
+
+        if (!result.success) {
+          return ack({
+            success: false,
+            message: "Invalid message ID.",
+          });
+        }
+
+        const data = await deleteMessageForMe(
+          userId,
+          result.data.messageId
+        );
+
+        // Only notify this user's devices.
+
+        io.to(`user:${userId}`).emit(
+          "message:hidden",
+          data
+        );
+
+        ack({
+          success: true,
+          ...data,
+        });
+
+        await safelyUpdateUnread(
+          io,
+          data.conversationId
+        );
+      } catch (error) {
+        ack({
+          success: false,
+          message: getErrorMessage(error),
+        });
+      }
+    }
+  );
+
+  // UNSEND MESSAGE FOR EVERYONE
+
+  socket.on(
+    "message:unsend",
+    async (payload, callback) => {
+      const ack = getAck(callback);
+
+      try {
+        await requireActiveSocket(socket);
+
+        const result =
+          messageIdSchema.safeParse(payload);
+
+        if (!result.success) {
+          return ack({
+            success: false,
+            message: "Invalid message ID.",
+          });
+        }
+
+        const { message, conversation } =
+          await unsendMessage(
+            userId,
+            result.data.messageId
+          );
+
+        await emitVisibleMessage(
+          io,
+          conversation._id,
+          message._id,
+          "message:updated"
+        );
+
+        ack({
+          success: true,
+          messageId: String(message._id),
+          conversationId: String(conversation._id),
+        });
+
+        await safelyUpdateUnread(
+          io,
+          conversation._id
+        );
+      } catch (error) {
+        ack({
+          success: false,
+          message: getErrorMessage(error),
+        });
+      }
+    }
+  );
 };

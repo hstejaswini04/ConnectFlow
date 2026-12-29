@@ -12,6 +12,46 @@ const createError = (message, statusCode) => {
   return error;
 };
 
+// CURRENT MEMBER
+
+const getMember = (conversation, userId) => {
+  return conversation.members.find(
+    (member) =>
+      String(member.userId?._id || member.userId) ===
+      String(userId)
+  );
+};
+
+// MESSAGE VISIBILITY
+
+export const getVisibleMessageFilter = (
+  conversation,
+  userId
+) => {
+  const member = getMember(conversation, userId);
+
+  if (!member) {
+    throw createError("Conversation not found.", 404);
+  }
+
+  const filter = {
+    conversationId: conversation._id,
+    hiddenFor: {
+      $ne: userId,
+    },
+  };
+
+  if (member.clearedAt) {
+    filter.createdAt = {
+      $gt: member.clearedAt,
+    };
+  }
+
+  return filter;
+};
+
+// POPULATE MESSAGE
+
 const populateMessage = async (message) => {
   await message.populate([
     {
@@ -20,7 +60,7 @@ const populateMessage = async (message) => {
     },
     {
       path: "replyTo",
-      select: "content senderId deletedAt createdAt",
+      select: "senderId deletedAt createdAt",
       populate: {
         path: "senderId",
         select: "name username avatar",
@@ -31,10 +71,9 @@ const populateMessage = async (message) => {
   return message;
 };
 
-const validateExistingMessage = (
-  message,
-  data
-) => {
+// DUPLICATE MESSAGE PROTECTION
+
+const validateExistingMessage = (message, data) => {
   const sameConversation =
     String(message.conversationId) ===
     String(data.conversationId);
@@ -49,7 +88,8 @@ const validateExistingMessage = (
   if (
     !sameConversation ||
     !sameContent ||
-    !sameReply
+    !sameReply ||
+    message.deletedAt
   ) {
     throw createError(
       "Message ID has already been used.",
@@ -58,12 +98,32 @@ const validateExistingMessage = (
   }
 };
 
+const existingMessageResult = async (
+  message,
+  data,
+  conversation,
+  userId
+) => {
+  validateExistingMessage(message, data);
+
+  const visible = await Message.exists({
+    ...getVisibleMessageFilter(conversation, userId),
+    _id: message._id,
+  });
+
+  if (!visible) {
+    throw createError("Message is no longer available.", 409);
+  }
+
+  return {
+    message: await populateMessage(message),
+    created: false,
+  };
+};
+
 // SAVE MESSAGE
 
-export const saveMessage = async (
-  userId,
-  data
-) => {
+export const saveMessage = async (userId, data) => {
   const {
     conversationId,
     clientMessageId,
@@ -71,10 +131,11 @@ export const saveMessage = async (
     replyTo,
   } = data;
 
-  await requireMessagingPermission(
-    conversationId,
-    userId
-  );
+  const conversation =
+    await requireMessagingPermission(
+      conversationId,
+      userId
+    );
 
   const existing = await Message.findOne({
     senderId: userId,
@@ -82,18 +143,21 @@ export const saveMessage = async (
   });
 
   if (existing) {
-    validateExistingMessage(existing, data);
-
-    return {
-      message: await populateMessage(existing),
-      created: false,
-    };
+    return existingMessageResult(
+      existing,
+      data,
+      conversation,
+      userId
+    );
   }
 
   if (replyTo) {
     const originalMessage = await Message.exists({
+      ...getVisibleMessageFilter(
+        conversation,
+        userId
+      ),
       _id: replyTo,
-      conversationId,
       deletedAt: null,
     });
 
@@ -117,6 +181,7 @@ export const saveMessage = async (
       replyTo: replyTo || null,
       deliveredTo: [],
       readBy: [],
+      hiddenFor: [],
     });
   } catch (error) {
     if (error.code !== 11000) {
@@ -132,12 +197,12 @@ export const saveMessage = async (
       throw error;
     }
 
-    validateExistingMessage(duplicate, data);
-
-    return {
-      message: await populateMessage(duplicate),
-      created: false,
-    };
+    return existingMessageResult(
+      duplicate,
+      data,
+      conversation,
+      userId
+    );
   }
 
   await Conversation.updateOne(
@@ -182,24 +247,26 @@ export const getMessageHistory = async (
   userId,
   options = {}
 ) => {
-  await requireConversationMembership(
-    conversationId,
-    userId
-  );
+  const conversation =
+    await requireConversationMembership(
+      conversationId,
+      userId
+    );
 
   const limit = Math.min(
     Math.max(Number(options.limit) || 30, 1),
     100
   );
 
-  const filter = {
-    conversationId,
-  };
+  const filter = getVisibleMessageFilter(
+    conversation,
+    userId
+  );
 
   if (options.before) {
     const cursor = await Message.findOne({
+      ...filter,
       _id: options.before,
-      conversationId,
     }).select("_id createdAt");
 
     if (!cursor) {
@@ -237,9 +304,14 @@ export const getMessageHistory = async (
       },
       {
         path: "replyTo",
-        select:
-          "content senderId deletedAt createdAt",
-
+        select: "content senderId deletedAt createdAt",
+        match: {
+          ...getVisibleMessageFilter(
+            conversation,
+            userId
+          ),
+          deletedAt: null,
+        },
         populate: {
           path: "senderId",
           select: "name username avatar",
@@ -262,5 +334,179 @@ export const getMessageHistory = async (
     messages: messages.reverse(),
     hasMore,
     nextCursor,
+  };
+};
+
+// AUTHORIZED MESSAGE LOOKUP
+
+const getAuthorizedMessage = async (
+  messageId,
+  userId
+) => {
+  const message = await Message.findById(messageId);
+
+  if (!message) {
+    throw createError("Message not found.", 404);
+  }
+
+  const conversation =
+    await requireConversationMembership(
+      message.conversationId,
+      userId
+    );
+
+  return {
+    message,
+    conversation,
+  };
+};
+
+// EDIT MESSAGE
+
+export const editMessage = async (
+  userId,
+  messageId,
+  content
+) => {
+  const { message, conversation } =
+    await getAuthorizedMessage(
+      messageId,
+      userId
+    );
+
+  if (String(message.senderId) !== String(userId)) {
+    throw createError(
+      "You can only edit your own messages.",
+      403
+    );
+  }
+
+  await requireMessagingPermission(
+    message.conversationId,
+    userId
+  );
+
+  if (
+    typeof content !== "string" ||
+    !content.trim() ||
+    content.trim().length > 4000
+  ) {
+    throw createError("Invalid message content.", 400);
+  }
+
+  const updated = await Message.findOneAndUpdate(
+    {
+      ...getVisibleMessageFilter(
+        conversation,
+        userId
+      ),
+      _id: messageId,
+      senderId: userId,
+      deletedAt: null,
+    },
+    {
+      $set: {
+        content: content.trim(),
+        editedAt: new Date(),
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+    }
+  );
+
+  if (!updated) {
+    throw createError(
+      "Message is no longer available.",
+      409
+    );
+  }
+
+  return {
+    message: await populateMessage(updated),
+    conversation,
+  };
+};
+
+// DELETE FOR ME
+
+export const deleteMessageForMe = async (
+  userId,
+  messageId
+) => {
+  const { message, conversation } =
+    await getAuthorizedMessage(
+      messageId,
+      userId
+    );
+
+  await Message.updateOne(
+    {
+      _id: messageId,
+      conversationId: conversation._id,
+    },
+    {
+      $addToSet: {
+        hiddenFor: userId,
+      },
+    }
+  );
+
+  return {
+    messageId: String(message._id),
+    conversationId: String(conversation._id),
+    userId: String(userId),
+  };
+};
+
+// UNSEND FOR EVERYONE
+
+export const unsendMessage = async (
+  userId,
+  messageId
+) => {
+  const { message, conversation } =
+    await getAuthorizedMessage(
+      messageId,
+      userId
+    );
+
+  if (String(message.senderId) !== String(userId)) {
+    throw createError(
+      "You can only unsend your own messages.",
+      403
+    );
+  }
+
+  const updated = await Message.findOneAndUpdate(
+    {
+      _id: messageId,
+      conversationId: conversation._id,
+      senderId: userId,
+      deletedAt: null,
+    },
+    {
+      $set: {
+        content: "",
+        deletedAt: new Date(),
+        replyTo: null,
+      },
+    },
+    {
+      new: true,
+    }
+  );
+
+  const deletedMessage =
+    updated || await Message.findById(messageId);
+
+  if (!deletedMessage) {
+    throw createError("Message not found.", 404);
+  }
+
+  return {
+    message: await populateMessage(deletedMessage),
+    conversation,
   };
 };

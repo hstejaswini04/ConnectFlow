@@ -11,16 +11,23 @@ import useSocket from "../hooks/useSocket";
 import ChatSidebar from "../components/ChatSidebar";
 import ChatWindow from "../components/ChatWindow";
 import NewChatModal from "../components/NewChatModal";
+import DashboardSettings from "../components/DashboardSettings.jsx";
 
 import {
   getConversations,
   getMessages,
   getId,
+  clearChat,
+  deleteChat,
 } from "../services/chat.service";
 
-import DashboardSettings from "../components/DashboardSettings.jsx";
+import {
+  getConnections,
+} from "../services/connection.service";
 
 import "../styles/chat.css";
+
+// MESSAGE HELPERS
 
 const mergeMessages = (previous, incoming) => {
   const map = new Map();
@@ -33,8 +40,7 @@ const mergeMessages = (previous, incoming) => {
     const difference =
       new Date(a.createdAt) - new Date(b.createdAt);
 
-    return difference ||
-      a._id.localeCompare(b._id);
+    return difference || a._id.localeCompare(b._id);
   });
 };
 
@@ -50,10 +56,17 @@ const addReceipt = (receipts = [], userId, at) => {
   return [...receipts, { userId, at }];
 };
 
+const getErrorMessage = (error, fallback) =>
+  error.response?.data?.message ||
+  error.message ||
+  fallback;
+
 export default function ChatPage() {
   const { user, logout } = useAuth();
 
   const { socket, connected } = useSocket(user.id);
+
+  // STATE
 
   const [conversations, setConversations] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -71,12 +84,20 @@ export default function ChatPage() {
   const [nextCursor, setNextCursor] = useState(null);
 
   const [error, setError] = useState("");
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [permissionsReady, setPermissionsReady] = useState(false);
 
   const activeIdRef = useRef(null);
   const conversationsRef = useRef([]);
   const readTimer = useRef(null);
   const refreshTimer = useRef(null);
+
   const refreshVersion = useRef(0);
+  const historyVersion = useRef(0);
+  const permissionVersion = useRef(0);
+
+  const allowedContacts = useRef(new Set());
+  const permissionsReadyRef = useRef(false);
 
   const activeConversation = conversations.find(
     (conversation) => conversation._id === activeId
@@ -85,6 +106,41 @@ export default function ChatPage() {
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+
+  // CHECK MESSAGING PERMISSION
+
+  const canMessage = useCallback((conversationId) => {
+    const conversation = conversationsRef.current.find(
+      (item) => item._id === conversationId
+    );
+
+    if (!conversation) return false;
+
+    if (conversation.canSendMessages === false) {
+      return false;
+    }
+
+    if (conversation.type === "group") {
+      return true;
+    }
+
+    if (!permissionsReadyRef.current) {
+      return false;
+    }
+
+    const otherMember = conversation.members.find(
+      (member) => getId(member.userId) !== user.id
+    );
+
+    return Boolean(
+      otherMember &&
+      allowedContacts.current.has(
+        getId(otherMember.userId)
+      )
+    );
+  }, [user.id]);
+
+  // REFRESH CONVERSATIONS
 
   const refreshConversations = useCallback(async (
     silent = false
@@ -97,7 +153,12 @@ export default function ChatPage() {
       const result = await getConversations();
 
       if (version === refreshVersion.current) {
-        setConversations(result);
+        const visible = result.filter(
+          (conversation) => !conversation.hidden
+        );
+
+        conversationsRef.current = visible;
+        setConversations(visible);
       }
     } catch {
       if (!silent) {
@@ -118,10 +179,85 @@ export default function ChatPage() {
     }, 350);
   }, [refreshConversations]);
 
+  // REFRESH CONNECTION PERMISSIONS
+
+  const refreshPermissions = useCallback(async () => {
+    const version = ++permissionVersion.current;
+
+    permissionsReadyRef.current = false;
+    setPermissionsReady(false);
+
+    allowedContacts.current = new Set();
+
+    setOnlineUsers([]);
+    setTypingUsers({});
+
+    setConversations((previous) =>
+      previous.map((conversation) => ({
+        ...conversation,
+        members: conversation.members.map((member) => {
+          if (
+            !member.userId ||
+            typeof member.userId !== "object" ||
+            getId(member.userId) === user.id
+          ) {
+            return member;
+          }
+
+          const profile = { ...member.userId };
+
+          delete profile.lastSeen;
+          delete profile.bio;
+
+          return {
+            ...member,
+            userId: profile,
+          };
+        }),
+      }))
+    );
+
+    try {
+      const contacts = await getConnections();
+
+      if (version !== permissionVersion.current) {
+        return false;
+      }
+
+      allowedContacts.current = new Set(
+        contacts
+          .map((contact) =>
+            getId(contact.user || contact)
+          )
+          .filter(Boolean)
+      );
+
+      permissionsReadyRef.current = true;
+      setPermissionsReady(true);
+
+      await refreshConversations(true);
+
+      return version === permissionVersion.current;
+    } catch {
+      if (version === permissionVersion.current) {
+        setError(
+          "Unable to verify connection permissions."
+        );
+      }
+
+      return false;
+    }
+  }, [refreshConversations, user.id]);
+
+  // SELECT CONVERSATION
+
   const selectConversation = useCallback((id) => {
     if (activeIdRef.current === id) return;
 
+    historyVersion.current += 1;
     activeIdRef.current = id;
+
+    clearTimeout(readTimer.current);
 
     setMessages([]);
     setHasMore(false);
@@ -131,8 +267,28 @@ export default function ChatPage() {
     setActiveId(id);
   }, []);
 
+  // RELOAD CURRENT HISTORY
+
+  const reloadHistory = useCallback(() => {
+    historyVersion.current += 1;
+
+    setLoadingOlder(false);
+    setHasMore(false);
+    setNextCursor(null);
+
+    setHistoryRevision((previous) => previous + 1);
+  }, []);
+
+  // MARK AS READ
+
   const markAsRead = useCallback((conversationId) => {
-    if (!socket?.connected || !conversationId) return;
+    if (
+      !socket?.connected ||
+      !conversationId ||
+      !canMessage(conversationId)
+    ) {
+      return;
+    }
 
     if (
       document.visibilityState !== "visible" ||
@@ -147,30 +303,36 @@ export default function ChatPage() {
       if (
         socket.connected &&
         activeIdRef.current === conversationId &&
-        document.visibilityState === "visible"
+        document.visibilityState === "visible" &&
+        canMessage(conversationId)
       ) {
         socket.emit("conversation:read", {
           conversationId,
         });
       }
     }, 300);
-  }, [socket]);
+  }, [socket, canMessage]);
+
+  // INITIAL LOAD
 
   useEffect(() => {
     refreshConversations();
+    refreshPermissions();
 
     return () => {
       clearTimeout(refreshTimer.current);
       clearTimeout(readTimer.current);
     };
-  }, [refreshConversations]);
+  }, [refreshConversations, refreshPermissions]);
 
-  // Load message history when a conversation opens
-  // or the socket reconnects.
+  // LOAD MESSAGE HISTORY
+
   useEffect(() => {
     if (!activeId) return;
 
     let active = true;
+
+    const version = ++historyVersion.current;
 
     const loadHistory = async () => {
       setLoadingMessages(true);
@@ -180,21 +342,27 @@ export default function ChatPage() {
 
         if (
           !active ||
-          activeIdRef.current !== activeId
+          activeIdRef.current !== activeId ||
+          version !== historyVersion.current
         ) {
           return;
         }
 
-        setMessages((previous) =>
-          mergeMessages(result.messages, previous)
-        );
+        // Replace history instead of restoring
+        // previously deleted messages.
+
+        setMessages(result.messages);
 
         setHasMore(result.hasMore);
         setNextCursor(result.nextCursor);
 
-        if (socket?.connected) {
+        if (
+          socket?.connected &&
+          canMessage(activeId)
+        ) {
           result.messages.forEach((message) => {
             if (
+              !message.deletedAt &&
               getId(message.senderId) !== user.id &&
               !message.deliveredTo?.some(
                 (receipt) =>
@@ -210,11 +378,19 @@ export default function ChatPage() {
           markAsRead(activeId);
         }
       } catch {
-        if (active) {
+        if (
+          active &&
+          version === historyVersion.current
+        ) {
           setError("Unable to load message history.");
         }
       } finally {
-        if (active) setLoadingMessages(false);
+        if (
+          active &&
+          version === historyVersion.current
+        ) {
+          setLoadingMessages(false);
+        }
       }
     };
 
@@ -229,23 +405,47 @@ export default function ChatPage() {
     socket,
     user.id,
     markAsRead,
+    canMessage,
+    historyRevision,
   ]);
 
-  // Register real-time event listeners.
+  // REAL-TIME EVENTS
+
   useEffect(() => {
     if (!socket) return;
 
-    const handleReady = () => {
-      refreshConversations(true);
+    const refreshPresence = () => {
+      const version = permissionVersion.current;
 
       socket.timeout(5000).emit(
         "presence:list",
         (err, result) => {
-          if (!err && result?.success) {
-            setOnlineUsers(result.onlineUsers);
+          if (
+            !err &&
+            result?.success &&
+            version === permissionVersion.current &&
+            permissionsReadyRef.current
+          ) {
+            setOnlineUsers(
+              result.onlineUsers.filter((id) =>
+                allowedContacts.current.has(id)
+              )
+            );
           }
         }
       );
+    };
+
+    const handleReady = async () => {
+      const ready = await refreshPermissions();
+
+      if (ready) refreshPresence();
+    };
+
+    const handleConnectionUpdate = async () => {
+      const ready = await refreshPermissions();
+
+      if (ready) refreshPresence();
     };
 
     const handleNewMessage = (message) => {
@@ -261,9 +461,16 @@ export default function ChatPage() {
         setMessages((previous) =>
           mergeMessages(previous, [message])
         );
+
+        // Prevent an older history response
+        // from overwriting the new message.
+        reloadHistory();
       }
 
-      if (senderId !== user.id) {
+      if (
+        senderId !== user.id &&
+        !message.deletedAt
+      ) {
         socket.emit("message:delivered", {
           messageId: message._id,
         });
@@ -273,37 +480,105 @@ export default function ChatPage() {
         }
       }
 
-      setConversations((previous) => {
-        const existing = previous.find(
-          (item) => item._id === conversationId
+      scheduleRefresh();
+    };
+
+    // EDITED OR UNSENT MESSAGE
+
+    const handleMessageUpdated = (message) => {
+      const conversationId =
+        getId(message.conversationId);
+
+      if (activeIdRef.current === conversationId) {
+        setMessages((previous) =>
+          previous.map((item) => {
+            if (item._id === message._id) {
+              return message;
+            }
+
+            if (getId(item.replyTo) === message._id) {
+              return {
+                ...item,
+                replyTo: message.deletedAt
+                  ? null
+                  : {
+                      ...item.replyTo,
+                      content: message.content,
+                    },
+              };
+            }
+
+            return item;
+          })
         );
 
-        if (!existing) return previous;
-
-        if (
-          existing.lastMessage?.createdAt &&
-          new Date(existing.lastMessage.createdAt) >
-            new Date(message.createdAt)
-        ) {
-          return previous;
-        }
-
-        const updated = {
-          ...existing,
-          lastMessage: message,
-          lastMessageAt: message.createdAt,
-        };
-
-        return [
-          updated,
-          ...previous.filter(
-            (item) => item._id !== conversationId
-          ),
-        ];
-      });
+        reloadHistory();
+      }
 
       scheduleRefresh();
     };
+
+    // DELETE MESSAGE FOR ME
+
+    const handleMessageHidden = ({
+      messageId,
+      conversationId,
+    }) => {
+      if (activeIdRef.current === conversationId) {
+        setMessages((previous) =>
+          previous
+            .filter((item) => item._id !== messageId)
+            .map((item) =>
+              getId(item.replyTo) === messageId
+                ? { ...item, replyTo: null }
+                : item
+            )
+        );
+
+        reloadHistory();
+      }
+
+      refreshConversations(true);
+    };
+
+    // CLEAR CHAT
+
+    const handleChatCleared = ({
+      conversationId,
+    }) => {
+      if (activeIdRef.current === conversationId) {
+        setMessages([]);
+        reloadHistory();
+      }
+
+      refreshConversations(true);
+    };
+
+    // DELETE CHAT
+
+    const handleChatDeleted = ({
+      conversationId,
+    }) => {
+      if (activeIdRef.current === conversationId) {
+        selectConversation(null);
+      }
+
+      refreshVersion.current += 1;
+
+      setConversations((previous) =>
+        previous.filter(
+          (item) => item._id !== conversationId
+        )
+      );
+
+      refreshConversations(true);
+    };
+
+    const handleChatReopened = () => {
+      refreshConversations(true);
+    };
+
+    // UNREAD COUNT
 
     const handleUnread = ({
       conversationId,
@@ -318,11 +593,20 @@ export default function ChatPage() {
       );
     };
 
+    // ONLINE PRESENCE
+
     const handlePresence = ({
       userId,
       isOnline,
       lastSeen,
     }) => {
+      if (
+        !permissionsReadyRef.current ||
+        !allowedContacts.current.has(userId)
+      ) {
+        return;
+      }
+
       setOnlineUsers((previous) =>
         isOnline
           ? [...new Set([...previous, userId])]
@@ -351,7 +635,13 @@ export default function ChatPage() {
       }
     };
 
+    // TYPING INDICATOR
+
     const handleTyping = (data) => {
+      if (!canMessage(data.conversationId)) {
+        return;
+      }
+
       setTypingUsers((previous) => {
         const current =
           previous[data.conversationId] || [];
@@ -370,10 +660,15 @@ export default function ChatPage() {
       });
     };
 
+    // INDIVIDUAL DELIVERY AND READ RECEIPTS
+
     const handleReceipt = (data) => {
       setMessages((previous) =>
         previous.map((message) => {
-          if (message._id !== data.messageId) {
+          if (
+            message._id !== data.messageId ||
+            message.deletedAt
+          ) {
             return message;
           }
 
@@ -385,89 +680,93 @@ export default function ChatPage() {
               data.userId,
               data.at
             ),
-          };
-        })
-      );
-    };
 
-    const handleRead = ({
-      conversationId,
-      userId: readerId,
-      readAt,
-    }) => {
-      setMessages((previous) =>
-        previous.map((message) => {
-          if (
-            getId(message.conversationId) !== conversationId ||
-            getId(message.senderId) === readerId ||
-            new Date(message.createdAt) > new Date(readAt)
-          ) {
-            return message;
-          }
-
-          return {
-            ...message,
-
-            deliveredTo: addReceipt(
-              message.deliveredTo,
-              readerId,
-              readAt
-            ),
-
-            readBy: addReceipt(
-              message.readBy,
-              readerId,
-              readAt
-            ),
+            readBy:
+              data.status === "read"
+                ? addReceipt(
+                    message.readBy,
+                    data.userId,
+                    data.at
+                  )
+                : message.readBy,
           };
         })
       );
     };
 
     const handleDisconnect = () => {
+      permissionVersion.current += 1;
+
+      permissionsReadyRef.current = false;
+      allowedContacts.current = new Set();
+
+      setPermissionsReady(false);
       setOnlineUsers([]);
       setTypingUsers({});
     };
 
-    socket.on("socket:ready", handleReady);
-    socket.on("message:new", handleNewMessage);
-    socket.on("conversation:unread", handleUnread);
-    socket.on("presence:update", handlePresence);
-    socket.on("typing:update", handleTyping);
-    socket.on("message:receipt", handleReceipt);
-    socket.on("conversation:read", handleRead);
-    socket.on("disconnect", handleDisconnect);
+    const events = {
+      "socket:ready": handleReady,
+      "connection:update": handleConnectionUpdate,
+
+      "message:new": handleNewMessage,
+      "message:updated": handleMessageUpdated,
+      "message:hidden": handleMessageHidden,
+      "message:receipt": handleReceipt,
+
+      "conversation:cleared": handleChatCleared,
+      "conversation:deleted": handleChatDeleted,
+      "conversation:reopened": handleChatReopened,
+      "conversation:unread": handleUnread,
+
+      "presence:update": handlePresence,
+      "typing:update": handleTyping,
+
+      disconnect: handleDisconnect,
+    };
+
+    Object.entries(events).forEach(
+      ([event, handler]) => {
+        socket.on(event, handler);
+      }
+    );
 
     if (socket.connected) {
       handleReady();
     }
 
     return () => {
-      socket.off("socket:ready", handleReady);
-      socket.off("message:new", handleNewMessage);
-      socket.off("conversation:unread", handleUnread);
-      socket.off("presence:update", handlePresence);
-      socket.off("typing:update", handleTyping);
-      socket.off("message:receipt", handleReceipt);
-      socket.off("conversation:read", handleRead);
-      socket.off("disconnect", handleDisconnect);
+      Object.entries(events).forEach(
+        ([event, handler]) => {
+          socket.off(event, handler);
+        }
+      );
     };
   }, [
     socket,
     user.id,
     markAsRead,
+    canMessage,
+    refreshPermissions,
     refreshConversations,
     scheduleRefresh,
+    reloadHistory,
+    selectConversation,
   ]);
 
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        refreshConversations(true);
+  // REFRESH WHEN TAB BECOMES VISIBLE
 
-        if (activeIdRef.current) {
-          markAsRead(activeIdRef.current);
-        }
+  useEffect(() => {
+    const handleVisibility = async () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+
+      await refreshPermissions();
+
+      if (activeIdRef.current) {
+        reloadHistory();
+        markAsRead(activeIdRef.current);
       }
     };
 
@@ -482,56 +781,210 @@ export default function ChatPage() {
         handleVisibility
       );
     };
-  }, [markAsRead, refreshConversations]);
+  }, [
+    markAsRead,
+    refreshPermissions,
+    reloadHistory,
+  ]);
 
-  const sendMessage = async (
-    content,
-    clientMessageId
-  ) => {
-    const conversationId = activeIdRef.current;
+  // SOCKET ACTION HELPER
 
-    if (!socket?.connected || !connected) {
-      throw new Error("Waiting for server connection.");
-    }
-
-    if (!conversationId || !content.trim()) {
-      return;
+  const emitAction = async (event, payload) => {
+    if (!socket?.connected) {
+      throw new Error(
+        "Waiting for server connection."
+      );
     }
 
     const result = await socket
-      .timeout(10000)
-      .emitWithAck("message:send", {
-        conversationId,
-        clientMessageId,
-        content: content.trim(),
-      });
+      .timeout(15000)
+      .emitWithAck(event, payload);
 
-    if (!result.success) {
+    if (!result?.success) {
       throw new Error(
-        result.message || "Unable to send message."
+        result?.message || "Unable to complete action."
       );
     }
 
-    if (activeIdRef.current === conversationId) {
-      setMessages((previous) =>
-        mergeMessages(previous, [result.message])
+    return result;
+  };
+
+  // SEND MESSAGE WITH OPTIONAL REPLY
+
+  const sendMessage = async (
+    content,
+    clientMessageId,
+    replyTo = null
+  ) => {
+    const conversationId = activeIdRef.current;
+
+    if (
+      !conversationId ||
+      !canMessage(conversationId)
+    ) {
+      throw new Error(
+        "Messaging is unavailable for this conversation."
       );
+    }
+
+    if (!content.trim()) return;
+
+    await emitAction("message:send", {
+      conversationId,
+      clientMessageId,
+      content: content.trim(),
+      replyTo,
+    });
+
+    if (activeIdRef.current === conversationId) {
+      reloadHistory();
     }
 
     scheduleRefresh();
   };
 
+  // EDIT MESSAGE
+
+  const handleEditMessage = async (
+    messageId,
+    content
+  ) => {
+    const conversationId = activeIdRef.current;
+
+    if (!canMessage(conversationId)) {
+      throw new Error(
+        "Messaging is unavailable for this conversation."
+      );
+    }
+
+    await emitAction("message:edit", {
+      messageId,
+      content: content.trim(),
+    });
+
+    if (activeIdRef.current === conversationId) {
+      reloadHistory();
+    }
+
+    scheduleRefresh();
+  };
+
+  // DELETE MESSAGE FOR ME
+
+  const handleDeleteMessage = async (messageId) => {
+    const conversationId = activeIdRef.current;
+
+    await emitAction("message:delete-for-me", {
+      messageId,
+    });
+
+    if (activeIdRef.current === conversationId) {
+      setMessages((previous) =>
+        previous.filter(
+          (message) => message._id !== messageId
+        )
+      );
+
+      reloadHistory();
+    }
+
+    scheduleRefresh();
+  };
+
+  // UNSEND MESSAGE FOR EVERYONE
+
+  const handleUnsendMessage = async (messageId) => {
+    const conversationId = activeIdRef.current;
+
+    await emitAction("message:unsend", {
+      messageId,
+    });
+
+    if (activeIdRef.current === conversationId) {
+      reloadHistory();
+    }
+
+    scheduleRefresh();
+  };
+
+  // CLEAR CONVERSATION
+
+  const handleClearChat = async () => {
+    const conversationId = activeIdRef.current;
+
+    if (!conversationId) return;
+
+    try {
+      await clearChat(conversationId);
+
+      if (activeIdRef.current === conversationId) {
+        setMessages([]);
+        reloadHistory();
+      }
+
+      await refreshConversations(true);
+    } catch (error) {
+      throw new Error(
+        getErrorMessage(
+          error,
+          "Unable to clear chat."
+        )
+      );
+    }
+  };
+
+  // DELETE CONVERSATION
+
+  const handleDeleteChat = async () => {
+    const conversationId = activeIdRef.current;
+
+    if (!conversationId) return;
+
+    try {
+      await deleteChat(conversationId);
+
+      if (activeIdRef.current === conversationId) {
+        selectConversation(null);
+      }
+
+      refreshVersion.current += 1;
+
+      setConversations((previous) =>
+        previous.filter(
+          (item) => item._id !== conversationId
+        )
+      );
+
+      await refreshConversations(true);
+    } catch (error) {
+      throw new Error(
+        getErrorMessage(
+          error,
+          "Unable to delete chat."
+        )
+      );
+    }
+  };
+
+  // TYPING
+
   const sendTyping = useCallback((
     conversationId,
     isTyping
   ) => {
-    if (socket?.connected) {
+    if (
+      socket?.connected &&
+      conversationId &&
+      (!isTyping || canMessage(conversationId))
+    ) {
       socket.emit("typing:set", {
         conversationId,
         isTyping,
       });
     }
-  }, [socket]);
+  }, [socket, canMessage]);
+
+  // LOAD OLDER MESSAGES
 
   const loadOlderMessages = async () => {
     if (!activeId || !nextCursor || loadingOlder) {
@@ -539,6 +992,7 @@ export default function ChatPage() {
     }
 
     const requestedChat = activeId;
+    const version = historyVersion.current;
 
     setLoadingOlder(true);
 
@@ -548,7 +1002,10 @@ export default function ChatPage() {
         nextCursor
       );
 
-      if (activeIdRef.current !== requestedChat) {
+      if (
+        activeIdRef.current !== requestedChat ||
+        version !== historyVersion.current
+      ) {
         return;
       }
 
@@ -559,37 +1016,70 @@ export default function ChatPage() {
       setHasMore(result.hasMore);
       setNextCursor(result.nextCursor);
     } catch {
-      if (activeIdRef.current === requestedChat) {
+      if (
+        activeIdRef.current === requestedChat &&
+        version === historyVersion.current
+      ) {
         setError("Unable to load older messages.");
       }
     } finally {
-      if (activeIdRef.current === requestedChat) {
+      if (
+        activeIdRef.current === requestedChat &&
+        version === historyVersion.current
+      ) {
         setLoadingOlder(false);
       }
     }
   };
 
+  // NEW CONVERSATION
+
   const handleCreated = (conversation) => {
-    setConversations((previous) => [
+    refreshVersion.current += 1;
+
+    const updated = [
       conversation,
 
-      ...previous.filter(
+      ...conversationsRef.current.filter(
         (item) => item._id !== conversation._id
       ),
-    ]);
+    ];
+
+    conversationsRef.current = updated;
+    setConversations(updated);
 
     selectConversation(conversation._id);
     setModal(null);
+
+    refreshPermissions();
   };
+
+  // LOGOUT
 
   const handleLogout = async () => {
     try {
       await logout();
       socket?.disconnect();
     } catch {
-      setError("Unable to sign out. Please try again.");
+      setError(
+        "Unable to sign out. Please try again."
+      );
     }
   };
+
+  const messagingAllowed = Boolean(
+    activeConversation &&
+    activeConversation.canSendMessages !== false &&
+    (
+      activeConversation.type === "group" ||
+      (
+        permissionsReady &&
+        canMessage(activeId)
+      )
+    )
+  );
+
+  // UI
 
   return (
     <main
@@ -623,9 +1113,16 @@ export default function ChatPage() {
         onNewChat={() => setModal("private")}
         onlineUsers={onlineUsers}
         typingUsers={typingUsers[activeId] || []}
-        connected={connected}
+        connected={connected && messagingAllowed}
+        socketConnected={connected}
+        canSendMessages={messagingAllowed}
         onSend={sendMessage}
         onTyping={sendTyping}
+        onEditMessage={handleEditMessage}
+        onDeleteMessage={handleDeleteMessage}
+        onUnsendMessage={handleUnsendMessage}
+        onClearChat={handleClearChat}
+        onDeleteChat={handleDeleteChat}
       />
 
       {modal && (
@@ -634,6 +1131,8 @@ export default function ChatPage() {
           mode={modal}
           onClose={() => setModal(null)}
           onCreated={handleCreated}
+          onChanged={refreshPermissions}
+          socket={socket}
         />
       )}
 
@@ -647,7 +1146,7 @@ export default function ChatPage() {
             onClick={() => setError("")}
             aria-label="Dismiss error"
           >
-            Ã—
+            ×
           </button>
         </div>
       )}

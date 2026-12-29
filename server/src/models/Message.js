@@ -40,9 +40,12 @@ const messageSchema = new mongoose.Schema(
 
     content: {
       type: String,
-      required: true,
+      required: function () {
+        return !this.deletedAt;
+      },
       trim: true,
       maxlength: 4000,
+      default: "",
     },
 
     type: {
@@ -76,6 +79,16 @@ const messageSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    hiddenFor: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -83,9 +96,19 @@ const messageSchema = new mongoose.Schema(
     toJSON: {
       transform: (_doc, ret) => {
         delete ret.__v;
+        delete ret.hiddenFor;
 
         if (ret.deletedAt) {
           ret.content = "";
+          ret.replyTo = null;
+        }
+
+        if (
+          ret.replyTo &&
+          typeof ret.replyTo === "object" &&
+          ret.replyTo.deletedAt
+        ) {
+          ret.replyTo.content = "";
         }
 
         return ret;

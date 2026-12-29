@@ -18,29 +18,48 @@ import {
   getUnreadCount,
 } from "../services/conversation.service.js";
 
+import {
+  getVisibleMessageFilter,
+} from "../services/message.service.js";
+
 const getAck = (callback) =>
   typeof callback === "function"
     ? callback
     : () => {};
 
-const emitToMembers = (
-  io,
-  conversation,
-  event,
-  payload
-) => {
-  for (const member of conversation.members) {
-    io.to(`user:${member.userId}`).emit(
-      event,
-      payload
-    );
-  }
-};
-
 const getErrorMessage = (error) =>
   error.statusCode && error.statusCode < 500
     ? error.message
     : "Receipt operation unavailable.";
+
+const emitReceipt = async (
+  io,
+  conversation,
+  messageId,
+  payload
+) => {
+  await Promise.all(
+    conversation.members.map(async (member) => {
+      const memberId = String(member.userId);
+
+      const visible = await Message.exists({
+        ...getVisibleMessageFilter(
+          conversation,
+          memberId
+        ),
+        _id: messageId,
+        deletedAt: null,
+      });
+
+      if (!visible) return;
+
+      io.to(`user:${memberId}`).emit(
+        "message:receipt",
+        payload
+      );
+    })
+  );
+};
 
 export const registerReceiptEvents = (
   io,
@@ -92,8 +111,24 @@ export const registerReceiptEvents = (
             userId
           );
 
-        // A sender cannot acknowledge
-        // their own message as delivered.
+        const visibleFilter =
+          getVisibleMessageFilter(
+            conversation,
+            userId
+          );
+
+        const visible = await Message.exists({
+          ...visibleFilter,
+          _id: messageId,
+          deletedAt: null,
+        });
+
+        if (!visible) {
+          return ack({
+            success: false,
+            message: "Message not available.",
+          });
+        }
 
         if (
           String(message.senderId) === userId
@@ -107,10 +142,8 @@ export const registerReceiptEvents = (
 
         const updated = await Message.updateOne(
           {
+            ...visibleFilter,
             _id: messageId,
-
-            conversationId: conversation._id,
-
             deletedAt: null,
 
             "deliveredTo.userId": {
@@ -128,10 +161,10 @@ export const registerReceiptEvents = (
         );
 
         if (updated.modifiedCount > 0) {
-          emitToMembers(
+          await emitReceipt(
             io,
             conversation,
-            "message:receipt",
+            messageId,
             {
               messageId: String(message._id),
 
@@ -140,9 +173,7 @@ export const registerReceiptEvents = (
               ),
 
               userId,
-
               status: "delivered",
-
               at: deliveredAt,
             }
           );
@@ -197,8 +228,14 @@ export const registerReceiptEvents = (
 
         const readAt = new Date();
 
+        const visibleFilter =
+          getVisibleMessageFilter(
+            conversation,
+            userId
+          );
+
         const messageFilter = {
-          conversationId,
+          ...visibleFilter,
 
           senderId: {
             $ne: userId,
@@ -207,9 +244,22 @@ export const registerReceiptEvents = (
           deletedAt: null,
 
           createdAt: {
+            ...(visibleFilter.createdAt || {}),
             $lte: readAt,
           },
         };
+
+        // Identify messages requiring
+        // a new read receipt.
+
+        const unreadMessages =
+          await Message.find({
+            ...messageFilter,
+
+            "readBy.userId": {
+              $ne: userId,
+            },
+          }).select("_id");
 
         // Reading implies delivery.
 
@@ -251,20 +301,15 @@ export const registerReceiptEvents = (
           }
         );
 
-        // Never move the last-read timestamp
-        // backwards across multiple devices.
-
         const updatedConversation =
           await Conversation.findOneAndUpdate(
             {
               _id: conversationId,
-
               "members.userId": userId,
             },
             {
               $max: {
-                "members.$.lastReadAt":
-                  readAt,
+                "members.$.lastReadAt": readAt,
               },
             },
             {
@@ -280,16 +325,31 @@ export const registerReceiptEvents = (
           });
         }
 
-        emitToMembers(
-          io,
-          updatedConversation,
-          "conversation:read",
-          {
-            conversationId,
-            userId,
-            readAt,
-          }
-        );
+        // Send individual read receipts instead
+        // of marking every historical message read.
+
+        for (const message of unreadMessages) {
+          const recorded = await Message.exists({
+            ...messageFilter,
+            _id: message._id,
+            "readBy.userId": userId,
+          });
+
+          if (!recorded) continue;
+
+          await emitReceipt(
+            io,
+            updatedConversation,
+            message._id,
+            {
+              messageId: String(message._id),
+              conversationId,
+              userId,
+              status: "read",
+              at: readAt,
+            }
+          );
+        }
 
         const unreadCount =
           await getUnreadCount(

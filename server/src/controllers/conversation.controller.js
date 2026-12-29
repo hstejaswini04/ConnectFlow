@@ -4,6 +4,7 @@ import {
   findMemberConversation,
   generatePrivateKey,
   formatConversation,
+  reopenConversation,
 } from "../services/conversation.service.js";
 
 import {
@@ -47,9 +48,7 @@ export const createPrivateConversation = async (
       try {
         conversation = await Conversation.create({
           type: "private",
-
           privateKey,
-
           createdBy: currentUserId,
 
           members: [
@@ -81,17 +80,22 @@ export const createPrivateConversation = async (
       }
     }
 
-    const formatted = await formatConversation(
-      conversation,
-      currentUserId
-    );
+    const formatted = created
+      ? await formatConversation(
+          conversation,
+          currentUserId
+        )
+      : await reopenConversation(
+          conversation._id,
+          currentUserId
+        );
 
     return res.status(created ? 201 : 200).json({
       success: true,
 
       message: created
         ? "Private conversation created."
-        : "Private conversation already exists.",
+        : "Private conversation opened.",
 
       conversation: formatted,
     });
@@ -119,9 +123,7 @@ export const createGroupConversation = async (
 
     const conversation = await Conversation.create({
       type: "group",
-
       name,
-
       createdBy: currentUserId,
 
       members: [
@@ -164,25 +166,60 @@ export const getConversations = async (
 
     const conversations = await Conversation.find({
       "members.userId": currentUserId,
-    })
-      .sort({
-        lastMessageAt: -1,
-        _id: -1,
-      })
-      .limit(100);
+    }).sort({
+      lastMessageAt: -1,
+      _id: -1,
+    });
 
-    const formatted = await Promise.all(
-      conversations.map((conversation) =>
-        formatConversation(
-          conversation,
-          currentUserId
+    const formatted = [];
+
+    // Process in batches to avoid excessive
+    // simultaneous database requests.
+
+    const batchSize = 10;
+
+    for (
+      let index = 0;
+      index < conversations.length;
+      index += batchSize
+    ) {
+      const batch = conversations.slice(
+        index,
+        index + batchSize
+      );
+
+      const results = await Promise.all(
+        batch.map((conversation) =>
+          formatConversation(
+            conversation,
+            currentUserId
+          )
         )
-      )
-    );
+      );
+
+      formatted.push(
+        ...results.filter(
+          (conversation) => !conversation.hidden
+        )
+      );
+    }
+
+    formatted.sort((first, second) => {
+      const difference =
+        new Date(second.lastMessageAt).getTime() -
+        new Date(first.lastMessageAt).getTime();
+
+      return (
+        difference ||
+        String(second._id).localeCompare(
+          String(first._id)
+        )
+      );
+    });
 
     return res.json({
       success: true,
-      conversations: formatted,
+      conversations: formatted.slice(0, 100),
     });
   } catch (error) {
     next(error);

@@ -8,7 +8,14 @@ import {
 } from "../controllers/conversation.controller.js";
 
 import {
+  clearChat,
+  deleteChat,
+  reopenChat,
+} from "../controllers/chatActions.controller.js";
+
+import {
   protect,
+  requireTrustedOrigin,
 } from "../middleware/auth.middleware.js";
 
 import {
@@ -36,6 +43,24 @@ router.post(
   "/group",
   validate(createGroupSchema),
   createGroupConversation
+);
+
+router.patch(
+  "/:conversationId/clear",
+  requireTrustedOrigin,
+  clearChat
+);
+
+router.patch(
+  "/:conversationId/reopen",
+  requireTrustedOrigin,
+  reopenChat
+);
+
+router.delete(
+  "/:conversationId",
+  requireTrustedOrigin,
+  deleteChat
 );
 
 router.get(

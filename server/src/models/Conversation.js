@@ -28,6 +28,16 @@ const memberSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    clearedAt: {
+      type: Date,
+      default: null,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     _id: false,
@@ -59,6 +69,7 @@ const conversationSchema = new mongoose.Schema(
     members: {
       type: [memberSchema],
       required: true,
+
       validate: {
         validator: function (members) {
           const ids = members.map((member) =>
@@ -117,6 +128,14 @@ const conversationSchema = new mongoose.Schema(
       transform: (_doc, ret) => {
         delete ret.privateKey;
         delete ret.__v;
+
+        if (Array.isArray(ret.members)) {
+          ret.members.forEach((member) => {
+            delete member.clearedAt;
+            delete member.deletedAt;
+          });
+        }
+
         return ret;
       },
     },

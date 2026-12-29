@@ -1,3 +1,4 @@
+import "../styles/chat-actions.css";
 import {
   useEffect,
   useRef,
@@ -14,6 +15,14 @@ import {
   ShieldCheck,
   LoaderCircle,
   WifiOff,
+  MoreVertical,
+  ChevronDown,
+  Reply,
+  Copy,
+  Pencil,
+  Trash2,
+  Eraser,
+  X,
 } from "lucide-react";
 
 import EmojiPicker, { Theme } from "emoji-picker-react";
@@ -37,16 +46,33 @@ export default function ChatWindow({
   typingUsers = [],
   hasMore,
   connected,
+  socketConnected = connected,
+  canSendMessages = true,
   onLoadMore,
   onBack,
   onNewChat,
   onSend,
   onTyping,
+  onEditMessage,
+  onDeleteMessage,
+  onUnsendMessage,
+  onClearChat,
+  onDeleteChat,
 }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
   const [sendError, setSendError] = useState("");
+
+  const [messageMenu, setMessageMenu] = useState(null);
+  const [chatMenu, setChatMenu] = useState(false);
+
+  const [replyTo, setReplyTo] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
+
+  const [actionBusy, setActionBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [notice, setNotice] = useState("");
 
   const bottomRef = useRef(null);
   const messageAreaRef = useRef(null);
@@ -57,11 +83,14 @@ export default function ChatWindow({
   const pendingMessage = useRef(null);
   const previousLastId = useRef(null);
   const scrollRestore = useRef(null);
+  const noticeTimer = useRef(null);
 
   const conversationId = conversation?._id;
 
   const lastMessageId =
     messages[messages.length - 1]?._id;
+
+  // SCROLL TO LATEST MESSAGE
 
   useEffect(() => {
     if (
@@ -75,6 +104,8 @@ export default function ChatWindow({
       });
     }
   }, [lastMessageId, loading]);
+
+  // PRESERVE SCROLL WHEN LOADING OLDER MESSAGES
 
   useEffect(() => {
     if (!loadingOlder && scrollRestore.current) {
@@ -92,6 +123,8 @@ export default function ChatWindow({
     }
   }, [loadingOlder]);
 
+  // CLEANUP
+
   useEffect(() => {
     return () => {
       clearTimeout(typingTimer.current);
@@ -101,6 +134,91 @@ export default function ChatWindow({
       }
     };
   }, [conversationId, onTyping]);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(noticeTimer.current);
+    };
+  }, []);
+
+  // CLOSE MENUS ON OUTSIDE CLICK
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        !event.target.closest?.(".cf-menu-wrapper")
+      ) {
+        setMessageMenu(null);
+        setChatMenu(false);
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setMessageMenu(null);
+        setChatMenu(false);
+        setShowEmoji(false);
+      }
+    };
+
+    document.addEventListener(
+      "pointerdown",
+      handleOutsideClick
+    );
+
+    document.addEventListener(
+      "keydown",
+      handleEscape
+    );
+
+    return () => {
+      document.removeEventListener(
+        "pointerdown",
+        handleOutsideClick
+      );
+
+      document.removeEventListener(
+        "keydown",
+        handleEscape
+      );
+    };
+  }, []);
+
+  // CANCEL INVALID REPLY OR EDIT TARGETS
+
+  useEffect(() => {
+    if (loading) return;
+
+    if (replyTo) {
+      const current = messages.find(
+        (item) => item._id === replyTo._id
+      );
+
+      if (!current || current.deletedAt) {
+        setReplyTo(null);
+        pendingMessage.current = null;
+      }
+    }
+
+    if (editingMessage && !sending) {
+      const current = messages.find(
+        (item) => item._id === editingMessage._id
+      );
+
+      if (!current || current.deletedAt) {
+        setEditingMessage(null);
+        setDraft("");
+      }
+    }
+  }, [
+    messages,
+    replyTo,
+    editingMessage,
+    loading,
+    sending,
+  ]);
+
+  // TYPING
 
   const stopTyping = () => {
     clearTimeout(typingTimer.current);
@@ -124,7 +242,7 @@ export default function ChatWindow({
       pendingMessage.current = null;
     }
 
-    if (!text.trim()) {
+    if (!text.trim() || editingMessage) {
       stopTyping();
       return;
     }
@@ -144,24 +262,100 @@ export default function ChatWindow({
     );
   };
 
+  // TEMPORARY SUCCESS NOTICE
+
+  const showNotice = (message) => {
+    clearTimeout(noticeTimer.current);
+
+    setNotice(message);
+
+    noticeTimer.current = setTimeout(() => {
+      setNotice("");
+    }, 2500);
+  };
+
+  // REPLY TO MESSAGE
+
+  const startReply = (message) => {
+    if (!connected || message.deletedAt) return;
+
+    if (editingMessage) {
+      setDraft("");
+    }
+
+    setEditingMessage(null);
+    setReplyTo(message);
+    setMessageMenu(null);
+    setSendError("");
+
+    pendingMessage.current = null;
+
+    inputRef.current?.focus();
+  };
+
+  // EDIT MESSAGE
+
+  const startEdit = (message) => {
+    if (!connected || message.deletedAt) return;
+
+    setReplyTo(null);
+    setEditingMessage(message);
+    setDraft(message.content);
+    setMessageMenu(null);
+    setSendError("");
+
+    pendingMessage.current = null;
+
+    stopTyping();
+
+    inputRef.current?.focus();
+  };
+
+  const cancelComposerAction = () => {
+    if (editingMessage) {
+      setDraft("");
+    }
+
+    setEditingMessage(null);
+    setReplyTo(null);
+    setSendError("");
+
+    pendingMessage.current = null;
+
+    inputRef.current?.focus();
+  };
+
+  // COPY MESSAGE
+
+  const copyMessage = async (message) => {
+    setMessageMenu(null);
+
+    try {
+      await navigator.clipboard.writeText(
+        message.content
+      );
+
+      showNotice("Message copied.");
+    } catch {
+      setSendError("Unable to copy message.");
+    }
+  };
+
+  // SEND OR SAVE EDITED MESSAGE
+
   const handleSend = async (event) => {
     event?.preventDefault();
 
-    if (!draft.trim() || sending || !connected) {
+    if (
+      !draft.trim() ||
+      sending ||
+      actionBusy ||
+      !connected
+    ) {
       return;
     }
 
     const content = draft.trim();
-
-    if (
-      !pendingMessage.current ||
-      pendingMessage.current.content !== content
-    ) {
-      pendingMessage.current = {
-        id: crypto.randomUUID(),
-        content,
-      };
-    }
 
     setSending(true);
     setSendError("");
@@ -170,24 +364,148 @@ export default function ChatWindow({
     stopTyping();
 
     try {
-      await onSend(
-        content,
-        pendingMessage.current.id
-      );
+      if (editingMessage) {
+        await onEditMessage(
+          editingMessage._id,
+          content
+        );
+
+        showNotice("Message edited.");
+      } else {
+        const replyId = replyTo?._id || null;
+
+        if (
+          !pendingMessage.current ||
+          pendingMessage.current.content !== content ||
+          pendingMessage.current.replyTo !== replyId
+        ) {
+          pendingMessage.current = {
+            id: crypto.randomUUID(),
+            content,
+            replyTo: replyId,
+          };
+        }
+
+        await onSend(
+          content,
+          pendingMessage.current.id,
+          replyId
+        );
+      }
 
       setDraft("");
+      setReplyTo(null);
+      setEditingMessage(null);
+
       pendingMessage.current = null;
 
       inputRef.current?.focus();
     } catch (error) {
       setSendError(
         error.message ||
-        "Message not sent. Please retry."
+        "Unable to complete action. Please retry."
       );
     } finally {
       setSending(false);
     }
   };
+
+  // CONFIRM DESTRUCTIVE ACTION
+
+  const requestConfirmation = (type, message = null) => {
+    setMessageMenu(null);
+    setChatMenu(false);
+
+    const actions = {
+      deleteMessage: {
+        title: "Delete message?",
+        description:
+          "This message will be removed only from your account. Other participants can still see it.",
+        label: "Delete for me",
+      },
+
+      unsend: {
+        title: "Unsend message?",
+        description:
+          "The message content will be removed for everyone. Participants may already have seen it.",
+        label: "Unsend",
+      },
+
+      clearChat: {
+        title: "Clear chat?",
+        description:
+          "Your message history will be cleared. The conversation will remain in your chat list.",
+        label: "Clear chat",
+      },
+
+      deleteChat: {
+        title: "Delete chat?",
+        description:
+          "This conversation and its existing history will be removed from your account. Other participants will not be affected. New messages may make the chat reappear.",
+        label: "Delete chat",
+      },
+    };
+
+    setConfirmation({
+      type,
+      message,
+      ...actions[type],
+    });
+  };
+
+  const confirmAction = async () => {
+    if (!confirmation || actionBusy) return;
+
+    const { type, message } = confirmation;
+
+    setActionBusy(true);
+    setSendError("");
+
+    try {
+      switch (type) {
+        case "deleteMessage":
+          await onDeleteMessage(message._id);
+          showNotice("Message deleted for you.");
+          break;
+
+        case "unsend":
+          await onUnsendMessage(message._id);
+          showNotice("Message unsent.");
+          break;
+
+        case "clearChat":
+          await onClearChat();
+
+          setDraft("");
+          setReplyTo(null);
+          setEditingMessage(null);
+
+          pendingMessage.current = null;
+
+          showNotice("Chat cleared.");
+          break;
+
+        case "deleteChat":
+          await onDeleteChat();
+          break;
+
+        default:
+          throw new Error("Invalid action.");
+      }
+
+      setConfirmation(null);
+    } catch (error) {
+      setConfirmation(null);
+
+      setSendError(
+        error.message || "Unable to complete action."
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  // LOAD OLDER MESSAGES
 
   const handleLoadOlder = () => {
     const area = messageAreaRef.current;
@@ -201,6 +519,8 @@ export default function ChatWindow({
 
     onLoadMore();
   };
+
+  // WELCOME SCREEN
 
   if (!conversation) {
     return (
@@ -258,6 +578,9 @@ export default function ChatWindow({
 
   return (
     <section className="chat-window">
+
+      {/* CHAT HEADER */}
+
       <header className="chat-header">
         <button
           className="icon-button mobile-back"
@@ -268,6 +591,7 @@ export default function ChatWindow({
         </button>
 
         <Avatar
+          user={isGroup ? undefined : other}
           name={name}
           size={46}
           group={isGroup}
@@ -299,23 +623,64 @@ export default function ChatWindow({
           </span>
         </div>
 
-        <div
-          className="connection-status"
-          style={{
-            color: connected ? "#38bfa9" : "#fbbf24",
-            fontSize: "11px",
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-          }}
-        >
-          {connected
+        <div className="cf-connection-status">
+          {socketConnected
             ? <span className="status-dot" />
             : <WifiOff size={15} />}
 
-          {connected ? "Connected" : "Reconnecting"}
+          <span>
+            {socketConnected
+              ? "Connected"
+              : "Reconnecting"}
+          </span>
+        </div>
+
+        {/* CHAT OPTIONS */}
+
+        <div className="cf-menu-wrapper">
+          <button
+            type="button"
+            className="icon-button"
+            title="Chat options"
+            aria-label="Chat options"
+            aria-expanded={chatMenu}
+            disabled={actionBusy || sending}
+            onClick={() => {
+              setChatMenu((previous) => !previous);
+              setMessageMenu(null);
+            }}
+          >
+            <MoreVertical size={22} />
+          </button>
+
+          {chatMenu && (
+            <div className="cf-dropdown cf-chat-dropdown">
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirmation("clearChat")
+                }
+              >
+                <Eraser size={17} />
+                Clear chat
+              </button>
+
+              <button
+                type="button"
+                className="cf-danger"
+                onClick={() =>
+                  requestConfirmation("deleteChat")
+                }
+              >
+                <Trash2 size={17} />
+                Delete chat
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      {/* MESSAGE HISTORY */}
 
       <div
         className="message-area"
@@ -376,6 +741,14 @@ export default function ChatWindow({
                 )
               );
 
+            const deleted = Boolean(message.deletedAt);
+
+            const quotedMessage =
+              message.replyTo &&
+              typeof message.replyTo === "object"
+                ? message.replyTo
+                : null;
+
             return (
               <div key={message._id}>
                 {showDate && (
@@ -401,6 +774,7 @@ export default function ChatWindow({
                 >
                   {!own && (
                     <Avatar
+                      user={message.senderId}
                       name={
                         message.senderId?.name || "User"
                       }
@@ -408,25 +782,158 @@ export default function ChatWindow({
                     />
                   )}
 
-                  <div className="message-bubble">
+                  <div
+                    className={
+                      `message-bubble ${
+                        deleted ? "cf-deleted-message" : ""
+                      }`
+                    }
+                  >
                     {!own && isGroup && (
                       <span className="message-sender">
                         {message.senderId?.name}
                       </span>
                     )}
 
+                    {/* MESSAGE ACTION MENU */}
+
+                    <div className="cf-menu-wrapper cf-message-options">
+                      <button
+                        type="button"
+                        className="cf-message-menu-button"
+                        aria-label="Message options"
+                        title="Message options"
+                        aria-expanded={
+                          messageMenu === message._id
+                        }
+                        disabled={sending || actionBusy}
+                        onClick={() => {
+                          setChatMenu(false);
+
+                          setMessageMenu((previous) =>
+                            previous === message._id
+                              ? null
+                              : message._id
+                          );
+                        }}
+                      >
+                        <ChevronDown size={16} />
+                      </button>
+
+                      {messageMenu === message._id && (
+                        <div className="cf-dropdown cf-message-dropdown">
+
+                          {!deleted && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={!connected}
+                                onClick={() =>
+                                  startReply(message)
+                                }
+                              >
+                                <Reply size={16} />
+                                Reply
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copyMessage(message)
+                                }
+                              >
+                                <Copy size={16} />
+                                Copy
+                              </button>
+                            </>
+                          )}
+
+                          {own && !deleted && (
+                            <button
+                              type="button"
+                              disabled={!connected}
+                              onClick={() =>
+                                startEdit(message)
+                              }
+                            >
+                              <Pencil size={16} />
+                              Edit
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            className="cf-danger"
+                            disabled={!socketConnected}
+                            onClick={() =>
+                              requestConfirmation(
+                                "deleteMessage",
+                                message
+                              )
+                            }
+                          >
+                            <Trash2 size={16} />
+                            Delete for me
+                          </button>
+
+                          {own && !deleted && (
+                            <button
+                              type="button"
+                              className="cf-danger"
+                              disabled={!socketConnected}
+                              onClick={() =>
+                                requestConfirmation(
+                                  "unsend",
+                                  message
+                                )
+                              }
+                            >
+                              <X size={16} />
+                              Unsend for everyone
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* QUOTED MESSAGE */}
+
+                    {!deleted && quotedMessage && (
+                      <div className="cf-reply-quote">
+                        <strong>
+                          {getId(quotedMessage.senderId) === user.id
+                            ? "You"
+                            : quotedMessage.senderId?.name ||
+                              "Message"}
+                        </strong>
+
+                        <span>
+                          {quotedMessage.deletedAt
+                            ? "Message unavailable"
+                            : quotedMessage.content ||
+                              "Message unavailable"}
+                        </span>
+                      </div>
+                    )}
+
                     <p>
-                      {message.deletedAt
-                        ? "This message was deleted"
+                      {deleted
+                        ? "This message was unsent"
                         : message.content}
                     </p>
 
                     <div className="message-meta">
+                      {message.editedAt && !deleted && (
+                        <span className="cf-edited-label">
+                          Edited
+                        </span>
+                      )}
+
                       <span>
                         {formatTime(message.createdAt)}
                       </span>
 
-                      {own && (
+                      {own && !deleted && (
                         delivered ? (
                           <span
                             title={
@@ -459,31 +966,87 @@ export default function ChatWindow({
         <div ref={bottomRef} />
       </div>
 
+      {/* TYPING INDICATOR */}
+
       {typingUsers.length > 0 && (
-        <div
-          style={{
-            padding: "8px 30px",
-            color: "#38bfa9",
-            fontSize: "12px",
-            fontStyle: "italic",
-          }}
-        >
+        <div className="cf-typing-indicator">
           {typingText}
         </div>
       )}
 
-      {sendError && (
-        <div
-          role="alert"
-          style={{
-            padding: "8px 25px",
-            color: "#fca5a5",
-            fontSize: "12px",
-          }}
-        >
-          {sendError}
+      {/* SUCCESS AND ERROR NOTICES */}
+
+      {notice && (
+        <div className="cf-action-notice" role="status">
+          <Check size={16} />
+          {notice}
         </div>
       )}
+
+      {sendError && (
+        <div className="cf-action-error" role="alert">
+          <span>{sendError}</span>
+
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setSendError("")}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* CONNECTION RESTRICTION */}
+
+      {!canSendMessages && socketConnected && (
+        <div className="cf-restricted-notice">
+          <ShieldCheck size={16} />
+          Messaging is currently unavailable for this
+          conversation.
+        </div>
+      )}
+
+      {/* REPLY OR EDIT PREVIEW */}
+
+      {(replyTo || editingMessage) && (
+        <div className="cf-composer-preview">
+          <div className="cf-preview-icon">
+            {editingMessage
+              ? <Pencil size={19} />
+              : <Reply size={19} />}
+          </div>
+
+          <div className="cf-preview-content">
+            <strong>
+              {editingMessage
+                ? "Editing message"
+                : `Replying to ${
+                    getId(replyTo?.senderId) === user.id
+                      ? "yourself"
+                      : replyTo?.senderId?.name || "message"
+                  }`}
+            </strong>
+
+            <p>
+              {editingMessage?.content ||
+                replyTo?.content}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Cancel reply or edit"
+            disabled={sending}
+            onClick={cancelComposerAction}
+          >
+            <X size={20} />
+          </button>
+        </div>
+      )}
+
+      {/* MESSAGE COMPOSER */}
 
       <form
         className="chat-composer"
@@ -491,16 +1054,13 @@ export default function ChatWindow({
         style={{ position: "relative" }}
       >
         {showEmoji && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: "85px",
-              left: "15px",
-              zIndex: 20,
-            }}
-          >
+          <div className="cf-emoji-popup">
             <EmojiPicker
-              theme={Theme.DARK}
+              theme={
+                document.documentElement.dataset.theme === "light"
+                  ? Theme.LIGHT
+                  : Theme.DARK
+              }
               width={280}
               height={350}
               lazyLoadEmojis
@@ -517,7 +1077,7 @@ export default function ChatWindow({
           type="button"
           className="icon-button"
           aria-label="Emoji picker"
-          disabled={!connected || sending}
+          disabled={!connected || sending || actionBusy}
           onClick={() =>
             setShowEmoji((previous) => !previous)
           }
@@ -532,11 +1092,15 @@ export default function ChatWindow({
           value={draft}
           aria-label="Message"
           placeholder={
-            connected
-              ? "Type a message..."
-              : "Waiting for connection..."
+            !socketConnected
+              ? "Waiting for connection..."
+              : !canSendMessages
+                ? "Messaging unavailable"
+                : editingMessage
+                  ? "Edit your message..."
+                  : "Type a message..."
           }
-          disabled={!connected || sending}
+          disabled={!connected || sending || actionBusy}
           onChange={(event) =>
             updateDraft(event.target.value)
           }
@@ -555,11 +1119,16 @@ export default function ChatWindow({
         <button
           type="submit"
           className="send-button"
-          aria-label="Send message"
+          aria-label={
+            editingMessage
+              ? "Save edited message"
+              : "Send message"
+          }
           disabled={
             !connected ||
             !draft.trim() ||
-            sending
+            sending ||
+            actionBusy
           }
         >
           {sending
@@ -567,9 +1136,71 @@ export default function ChatWindow({
                 size={21}
                 className="spinner"
               />
-            : <Send size={21} />}
+            : editingMessage
+              ? <Check size={23} />
+              : <Send size={21} />}
         </button>
       </form>
+
+      {/* CONFIRMATION DIALOG */}
+
+      {confirmation && (
+        <div
+          className="cf-confirm-backdrop"
+          onClick={() => {
+            if (!actionBusy) {
+              setConfirmation(null);
+            }
+          }}
+        >
+          <div
+            className="cf-confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cf-confirm-title"
+            aria-describedby="cf-confirm-description"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="cf-confirm-icon">
+              <Trash2 size={26} />
+            </div>
+
+            <h3 id="cf-confirm-title">
+              {confirmation.title}
+            </h3>
+
+            <p id="cf-confirm-description">
+              {confirmation.description}
+            </p>
+
+            <div className="cf-confirm-actions">
+              <button
+                type="button"
+                className="cf-cancel-button"
+                disabled={actionBusy}
+                autoFocus
+                onClick={() => setConfirmation(null)}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="cf-danger-button"
+                disabled={actionBusy}
+                onClick={confirmAction}
+              >
+                {actionBusy
+                  ? <LoaderCircle
+                      size={17}
+                      className="spinner"
+                    />
+                  : confirmation.label}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
