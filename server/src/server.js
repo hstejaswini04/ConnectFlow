@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 
 import { createServer } from "node:http";
@@ -9,6 +10,11 @@ import connectDB from "./config/db.js";
 import {
   initializeSocket,
 } from "./sockets/index.js";
+
+import {
+  startAttachmentCleanupWorker,
+  stopAttachmentCleanupWorker,
+} from "./workers/attachmentCleanup.worker.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -39,14 +45,21 @@ const startServer = async () => {
       console.log("REST API: Active");
       console.log("Socket.IO: Active");
       console.log("----------------------------------");
+
+      startAttachmentCleanupWorker();
     });
+
   } catch (error) {
+    stopAttachmentCleanupWorker();
+
     console.error("Startup failed:", error.name);
     process.exit(1);
   }
 };
 
 httpServer.on("error", (error) => {
+  stopAttachmentCleanupWorker();
+
   console.error("Server error:", error.name);
   process.exit(1);
 });
@@ -59,6 +72,8 @@ const shutdown = async (signal) => {
   shuttingDown = true;
 
   console.log(`${signal} received. Shutting down...`);
+
+  stopAttachmentCleanupWorker();
 
   const forceExit = setTimeout(() => {
     process.exit(1);
@@ -84,6 +99,7 @@ const shutdown = async (signal) => {
     console.log("Server stopped successfully");
 
     process.exit(0);
+
   } catch {
     process.exit(1);
   }

@@ -1,4 +1,6 @@
 
+import mongoose from "mongoose";
+
 import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
 import MessageReaction from "../models/MessageReaction.js";
@@ -7,6 +9,12 @@ import {
   requireMessagingPermission,
   requireConversationMembership,
 } from "./chatPermission.service.js";
+
+import {
+  normalizeAttachmentIds,
+  linkAttachmentsToMessage,
+  populateMessageAttachments,
+} from "./attachmentLink.service.js";
 
 const createError = (message, statusCode) => {
   const error = new Error(message);
@@ -47,6 +55,7 @@ export const getVisibleMessageFilter = (
     member.clearedAt
       ? new Date(member.clearedAt).getTime()
       : 0,
+
     member.deletedAt
       ? new Date(member.deletedAt).getTime()
       : 0
@@ -61,8 +70,7 @@ export const getVisibleMessageFilter = (
   return filter;
 };
 
-// BATCH LOAD MESSAGE REACTIONS
-// Only call this with authorized, visible messages.
+// LOAD MESSAGE REACTIONS
 
 const attachMessageReactions = async (messages) => {
   const messageIds = messages
@@ -115,13 +123,15 @@ const populateMessage = async (message) => {
     },
     {
       path: "replyTo",
-      select: "senderId deletedAt createdAt",
+      select: "senderId deletedAt createdAt type",
       populate: {
         path: "senderId",
         select: "name username avatar",
       },
     },
   ]);
+
+  await populateMessageAttachments([message]);
 
   return message;
 };
@@ -140,10 +150,25 @@ const validateExistingMessage = (message, data) => {
     String(message.replyTo || "") ===
     String(data.replyTo || "");
 
+  const existingIds = (
+    message.attachments || []
+  ).map((id) => String(id._id || id));
+
+  const incomingIds = normalizeAttachmentIds(
+    data.attachmentIds || []
+  );
+
+  const sameAttachments =
+    existingIds.length === incomingIds.length &&
+    existingIds.every(
+      (id, index) => id === incomingIds[index]
+    );
+
   if (
     !sameConversation ||
     !sameContent ||
     !sameReply ||
+    !sameAttachments ||
     message.deletedAt
   ) {
     throw createError(
@@ -179,93 +204,17 @@ const existingMessageResult = async (
   };
 };
 
-// SAVE MESSAGE
+// UPDATE CONVERSATION PREVIEW
 
-export const saveMessage = async (userId, data) => {
-  const {
-    conversationId,
-    clientMessageId,
-    content,
-    replyTo,
-  } = data;
-
-  const conversation =
-    await requireMessagingPermission(
-      conversationId,
-      userId
-    );
-
-  const existing = await Message.findOne({
-    senderId: userId,
-    clientMessageId,
-  });
-
-  if (existing) {
-    return existingMessageResult(
-      existing,
-      data,
-      conversation,
-      userId
-    );
-  }
-
-  if (replyTo) {
-    const originalMessage = await Message.exists({
-      ...getVisibleMessageFilter(
-        conversation,
-        userId
-      ),
-      _id: replyTo,
-      deletedAt: null,
-    });
-
-    if (!originalMessage) {
-      throw createError(
-        "Reply message is not available.",
-        400
-      );
-    }
-  }
-
-  let message;
-
-  try {
-    message = await Message.create({
-      conversationId,
-      senderId: userId,
-      clientMessageId,
-      content,
-      type: "text",
-      replyTo: replyTo || null,
-      deliveredTo: [],
-      readBy: [],
-      hiddenFor: [],
-    });
-  } catch (error) {
-    if (error.code !== 11000) {
-      throw error;
-    }
-
-    const duplicate = await Message.findOne({
-      senderId: userId,
-      clientMessageId,
-    });
-
-    if (!duplicate) {
-      throw error;
-    }
-
-    return existingMessageResult(
-      duplicate,
-      data,
-      conversation,
-      userId
-    );
-  }
+const updateLastMessage = async (
+  message,
+  session = null
+) => {
+  const options = session ? { session } : {};
 
   await Conversation.updateOne(
     {
-      _id: conversationId,
+      _id: message.conversationId,
 
       $or: [
         {
@@ -289,8 +238,205 @@ export const saveMessage = async (userId, data) => {
         lastMessage: message._id,
         lastMessageAt: message.createdAt,
       },
-    }
+    },
+    options
   );
+};
+
+// SAVE TEXT OR MEDIA MESSAGE
+
+export const saveMessage = async (userId, data) => {
+  const {
+    conversationId,
+    clientMessageId,
+    replyTo,
+  } = data;
+
+  const content =
+    typeof data.content === "string"
+      ? data.content.trim()
+      : "";
+
+  const attachmentIds = normalizeAttachmentIds(
+    data.attachmentIds || []
+  );
+
+  if (
+    content.length > 4000 ||
+    (!content && !attachmentIds.length)
+  ) {
+    throw createError(
+      "Invalid message content.",
+      400
+    );
+  }
+
+  const normalizedData = {
+    ...data,
+    content,
+    attachmentIds,
+  };
+
+  const conversation =
+    await requireMessagingPermission(
+      conversationId,
+      userId
+    );
+
+  const existing = await Message.findOne({
+    senderId: userId,
+    clientMessageId,
+  });
+
+  if (existing) {
+    return existingMessageResult(
+      existing,
+      normalizedData,
+      conversation,
+      userId
+    );
+  }
+
+  if (replyTo) {
+    const originalMessage = await Message.exists({
+      ...getVisibleMessageFilter(
+        conversation,
+        userId
+      ),
+      _id: replyTo,
+      deletedAt: null,
+    });
+
+    if (!originalMessage) {
+      throw createError(
+        "Reply message is not available.",
+        400
+      );
+    }
+  }
+
+  const messageData = {
+    conversationId,
+    senderId: userId,
+    clientMessageId,
+    content,
+
+    type: attachmentIds.length
+      ? "media"
+      : "text",
+
+    attachments: attachmentIds,
+
+    replyTo: replyTo || null,
+    deliveredTo: [],
+    readBy: [],
+    hiddenFor: [],
+  };
+
+  let message;
+
+  try {
+    if (attachmentIds.length > 0) {
+      const session =
+        await mongoose.startSession();
+
+      try {
+        await session.withTransaction(async () => {
+          const currentConversation =
+            await requireMessagingPermission(
+              conversationId,
+              userId
+            );
+
+          if (replyTo) {
+            const replyExists =
+              await Message.exists({
+                ...getVisibleMessageFilter(
+                  currentConversation,
+                  userId
+                ),
+                _id: replyTo,
+                deletedAt: null,
+              }).session(session);
+
+            if (!replyExists) {
+              throw createError(
+                "Reply message is not available.",
+                400
+              );
+            }
+          }
+
+          const messageId =
+            new mongoose.Types.ObjectId();
+
+          await linkAttachmentsToMessage({
+            attachmentIds,
+            userId,
+            conversationId,
+            messageId,
+            session,
+          });
+
+          const createdMessages =
+            await Message.create(
+              [
+                {
+                  ...messageData,
+                  _id: messageId,
+                },
+              ],
+              { session }
+            );
+
+          message = createdMessages[0];
+
+          await updateLastMessage(
+            message,
+            session
+          );
+        });
+
+      } finally {
+        await session.endSession();
+      }
+
+      message = await Message.findById(
+        message._id
+      );
+
+    } else {
+      message = await Message.create(
+        messageData
+      );
+
+      await updateLastMessage(message);
+    }
+
+  } catch (error) {
+    if (
+      error.code !== 11000 &&
+      error.statusCode !== 409
+    ) {
+      throw error;
+    }
+
+    const duplicate = await Message.findOne({
+      senderId: userId,
+      clientMessageId,
+    });
+
+    if (!duplicate) {
+      throw error;
+    }
+
+    return existingMessageResult(
+      duplicate,
+      normalizedData,
+      conversation,
+      userId
+    );
+  }
 
   return {
     message: await populateMessage(message),
@@ -365,7 +511,8 @@ export const getMessageHistory = async (
       },
       {
         path: "replyTo",
-        select: "content senderId deletedAt createdAt",
+        select:
+          "content senderId deletedAt createdAt type",
         match: {
           ...getVisibleMessageFilter(
             conversation,
@@ -390,6 +537,8 @@ export const getMessageHistory = async (
     hasMore && messages.length
       ? String(messages[messages.length - 1]._id)
       : null;
+
+  await populateMessageAttachments(messages);
 
   const messagesWithReactions =
     await attachMessageReactions(
@@ -427,7 +576,7 @@ const getAuthorizedMessage = async (
   };
 };
 
-// EDIT MESSAGE
+// EDIT MESSAGE OR MEDIA CAPTION
 
 export const editMessage = async (
   userId,
@@ -574,14 +723,38 @@ export const unsendMessage = async (
     throw createError("Message not found.", 404);
   }
 
-  // Remove reactions belonging to unsent messages.
-  // A cleanup failure must not undo a successful unsend.
-
   if (deletedMessage.deletedAt) {
+
+    // Remove shared message pin
+    try {
+      await Conversation.updateOne(
+        {
+          _id: conversation._id,
+          "pinnedMessages.messageId": deletedMessage._id,
+        },
+        {
+          $pull: {
+            pinnedMessages: {
+              messageId: deletedMessage._id,
+            },
+          },
+        },
+        {
+          timestamps: false,
+        }
+      );
+    } catch (error) {
+      console.error(
+        "Message pin cleanup failed:",
+        error.name
+      );
+    }
+
     try {
       await MessageReaction.deleteMany({
         messageId: deletedMessage._id,
       });
+
     } catch (error) {
       console.error(
         "Reaction cleanup failed:",

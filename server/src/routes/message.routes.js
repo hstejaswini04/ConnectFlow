@@ -1,3 +1,12 @@
+import {
+  listMessagePins,
+  updateMessagePin,
+} from "../controllers/messagePin.controller.js";
+
+import {
+  requireTrustedOrigin,
+} from "../middleware/auth.middleware.js";
+
 import express from "express";
 
 import {
@@ -30,6 +39,17 @@ router.post(
 router.get(
   "/:conversationId",
   getMessages
+);
+
+router.get(
+  "/:conversationId/pins",
+  listMessagePins
+);
+
+router.patch(
+  "/:conversationId/pins/:messageId",
+  requireTrustedOrigin,
+  updateMessagePin
 );
 
 export default router;

@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+
 
 import {
   Routes,
@@ -9,9 +11,9 @@ import { LoaderCircle } from "lucide-react";
 
 import { useAuth } from "./context/AuthContext";
 
-import AuthPage from "./pages/AuthPage";
-import ChatPage from "./pages/ChatPage";
-import InvitePage from "./pages/InvitePage";
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const ChatPage = lazy(() => import("./pages/ChatPage"));
+const InvitePage = lazy(() => import("./pages/InvitePage"));
 
 import {
   getPostLoginPath,
@@ -84,7 +86,26 @@ export default function App() {
   }
 
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          style={{
+            minHeight: "100dvh",
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          <LoaderCircle
+            size={36}
+            color="#38bfa9"
+            className="spinner"
+            aria-label="Loading ConnectFlow"
+          />
+        </div>
+      }
+    >
+      <Routes>
       {/* HOME ROUTE */}
 
       <Route
@@ -132,6 +153,7 @@ export default function App() {
           />
         }
       />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

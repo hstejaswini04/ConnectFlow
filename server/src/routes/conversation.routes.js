@@ -1,3 +1,4 @@
+import { updateConversationPin } from "../controllers/conversation.controller.js";
 import express from "express";
 
 import {
@@ -66,6 +67,13 @@ router.delete(
 router.get(
   "/:conversationId",
   getConversation
+);
+
+
+router.patch(
+  "/:conversationId/pin",
+  requireTrustedOrigin,
+  updateConversationPin
 );
 
 export default router;

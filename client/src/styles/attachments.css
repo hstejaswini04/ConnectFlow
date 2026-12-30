@@ -1,0 +1,247 @@
+
+.cf-attachment-picker {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  transition: background 180ms, border-color 180ms;
+}
+
+.cf-attachment-picker.is-dragging {
+  background: rgba(167, 139, 250, 0.12);
+  border: 1px dashed var(--accent, #9b87d5);
+}
+
+.cf-attach-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1px solid rgba(139, 120, 190, 0.15);
+  border-radius: 12px;
+  background: rgba(167, 139, 250, 0.10);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms, transform 180ms;
+}
+
+.cf-attach-button:hover:not(:disabled) {
+  background: rgba(167, 139, 250, 0.20);
+  transform: translateY(-1px);
+}
+
+.cf-attach-button:disabled,
+.cf-attachment-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cf-attachment-count {
+  font-size: 10px;
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: rgba(167, 139, 250, 0.18);
+}
+
+.cf-attachment-list {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 210px), 1fr)
+  );
+  gap: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-bottom: 9px;
+}
+
+.cf-attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  min-width: 0;
+  border: 1px solid rgba(139, 120, 190, 0.18);
+  border-radius: 14px;
+  background: rgba(167, 139, 250, 0.07);
+}
+
+.cf-attachment-card.has-error {
+  border-color: rgba(220, 80, 100, 0.35);
+}
+
+.cf-attachment-preview {
+  width: 43px;
+  height: 43px;
+  flex: 0 0 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 11px;
+  background: rgba(167, 139, 250, 0.17);
+  color: var(--accent, #8b75c6);
+}
+
+.cf-attachment-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cf-attachment-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cf-attachment-name {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-attachment-size,
+.cf-upload-status {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.cf-upload-ready {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #438a68;
+}
+
+.cf-upload-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(167, 139, 250, 0.18);
+}
+
+.cf-upload-progress > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #9b87d5);
+  transition: width 180ms ease;
+}
+
+.cf-attachment-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.cf-attachment-action {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cf-attachment-action:hover:not(:disabled) {
+  background: rgba(167, 139, 250, 0.15);
+}
+
+.cf-attachment-action.remove:hover:not(:disabled) {
+  color: #d45c73;
+  background: rgba(212, 92, 115, 0.12);
+}
+
+.cf-upload-error,
+.cf-attachment-error {
+  color: #b94560;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.cf-attachment-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 9px;
+  border-radius: 9px;
+  background: rgba(212, 92, 115, 0.09);
+}
+
+.cf-attachment-error button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cf-drop-hint {
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--accent, #8b75c6);
+}
+
+.cf-upload-spinner {
+  animation: cf-attachment-spin 850ms linear infinite;
+}
+
+@keyframes cf-attachment-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-theme="dark"] .cf-attachment-card {
+  background: rgba(167, 139, 250, 0.09);
+}
+
+[data-theme="dark"] .cf-upload-ready {
+  color: #8ed4ae;
+}
+
+[data-theme="dark"] .cf-upload-error,
+[data-theme="dark"] .cf-attachment-error {
+  color: #f0a0b0;
+}
+
+@media (max-width: 600px) {
+  .cf-attachment-list {
+    grid-template-columns: 1fr;
+    max-height: 170px;
+  }
+
+  .cf-attach-button {
+    padding: 8px 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-attachment-picker,
+  .cf-attach-button,
+  .cf-upload-progress > div {
+    transition: none;
+  }
+
+  .cf-upload-spinner {
+    animation: none;
+  }
+}

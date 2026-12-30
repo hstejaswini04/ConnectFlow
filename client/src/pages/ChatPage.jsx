@@ -1,3 +1,4 @@
+import { setChatPin } from "../services/chat.service";
 import {
   useCallback,
   useEffect,
@@ -111,6 +112,8 @@ export default function ChatPage() {
     messageCacheRef.current = createMessageCache();
   }
 
+  // NOTIFICATIONS
+
   const notificationCenter = useNotifications({
     userId: user.id,
     enabled: user.preferences?.notifications !== false,
@@ -124,6 +127,8 @@ export default function ChatPage() {
   });
 
   const activeIdRef = useRef(null);
+
+  // REACTIONS
 
   const invalidateReactionCache = useCallback(
     (conversationId) => {
@@ -143,6 +148,7 @@ export default function ChatPage() {
     setMessages,
     onInvalidate: invalidateReactionCache,
   });
+
   const restoredChatRef = useRef(false);
   const conversationsRef = useRef([]);
   const readTimer = useRef(null);
@@ -239,8 +245,9 @@ export default function ChatPage() {
     clearTimeout(refreshTimer.current);
 
     refreshTimer.current = setTimeout(() => {
+      refreshTimer.current = null;
       refreshConversations(true);
-    }, 350);
+    }, 1000);
   }, [refreshConversations]);
 
   // REFRESH CONNECTION PERMISSIONS
@@ -262,6 +269,7 @@ export default function ChatPage() {
     setConversations((previous) =>
       previous.map((conversation) => ({
         ...conversation,
+
         members: conversation.members.map((member) => {
           if (
             !member.userId ||
@@ -395,7 +403,9 @@ export default function ChatPage() {
   const reloadHistory = useCallback(() => {
     historyVersion.current += 1;
     cacheGeneration.current += 1;
+
     messageCacheRef.current.clear();
+
     historyAbortRef.current?.abort();
 
     setLoadingOlder(false);
@@ -461,6 +471,7 @@ export default function ChatPage() {
     const version = ++historyVersion.current;
 
     const controller = new AbortController();
+
     historyAbortRef.current?.abort();
     historyAbortRef.current = controller;
 
@@ -492,8 +503,7 @@ export default function ChatPage() {
           return;
         }
 
-        // Replace history instead of restoring
-        // previously deleted messages.
+        // Replace history to respect message deletion.
 
         setMessages(result.messages);
 
@@ -628,11 +638,20 @@ export default function ChatPage() {
       if (ready) refreshPresence();
     };
 
+    // NEW TEXT OR MEDIA MESSAGE
+
     const handleNewMessage = (message) => {
-      cacheGeneration.current += 1;
-      messageCacheRef.current.clear();
       const conversationId =
         getId(message.conversationId);
+
+      if (!conversationId) return;
+
+      cacheGeneration.current += 1;
+
+      messageCacheRef.current.invalidate(
+        user.id,
+        conversationId
+      );
 
       const senderId = getId(message.senderId);
 
@@ -644,8 +663,6 @@ export default function ChatPage() {
           mergeMessages(previous, [message])
         );
 
-        // Refresh only when an older history request
-        // could overwrite this incoming message.
         if (historyAbortRef.current) {
           reloadHistory();
         }
@@ -672,6 +689,7 @@ export default function ChatPage() {
     const handleMessageUpdated = (message) => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       const conversationId =
         getId(message.conversationId);
 
@@ -679,17 +697,27 @@ export default function ChatPage() {
         setMessages((previous) =>
           previous.map((item) => {
             if (item._id === message._id) {
-              return message;
+              return {
+                ...message,
+
+                reactions: message.deletedAt
+                  ? []
+                  : message.reactions ??
+                    item.reactions ??
+                    [],
+              };
             }
 
             if (getId(item.replyTo) === message._id) {
               return {
                 ...item,
+
                 replyTo: message.deletedAt
                   ? null
                   : {
                       ...item.replyTo,
                       content: message.content,
+                      type: message.type,
                     },
               };
             }
@@ -712,6 +740,7 @@ export default function ChatPage() {
     }) => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       if (activeIdRef.current === conversationId) {
         setMessages((previous) =>
           previous
@@ -736,6 +765,7 @@ export default function ChatPage() {
     }) => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       if (activeIdRef.current === conversationId) {
         setMessages([]);
         reloadHistory();
@@ -751,6 +781,7 @@ export default function ChatPage() {
     }) => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       if (activeIdRef.current === conversationId) {
         selectConversation(null);
       }
@@ -769,6 +800,7 @@ export default function ChatPage() {
     const handleChatReopened = () => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       refreshConversations(true);
     };
 
@@ -854,11 +886,12 @@ export default function ChatPage() {
       });
     };
 
-    // INDIVIDUAL DELIVERY AND READ RECEIPTS
+    // DELIVERY AND READ RECEIPTS
 
     const handleReceipt = (data) => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       setMessages((previous) =>
         previous.map((message) => {
           if (
@@ -890,9 +923,12 @@ export default function ChatPage() {
       );
     };
 
+    // SOCKET DISCONNECTION
+
     const handleDisconnect = () => {
       cacheGeneration.current += 1;
       messageCacheRef.current.clear();
+
       permissionVersion.current += 1;
 
       permissionsReadyRef.current = false;
@@ -913,6 +949,9 @@ export default function ChatPage() {
       "message:receipt": handleReceipt,
 
       "conversation:cleared": handleChatCleared,
+      "conversation:pinned": () => {
+        void refreshConversations(true);
+      },
       "conversation:deleted": handleChatDeleted,
       "conversation:reopened": handleChatReopened,
       "conversation:unread": handleUnread,
@@ -989,7 +1028,11 @@ export default function ChatPage() {
 
   // SOCKET ACTION HELPER
 
-  const emitAction = async (event, payload) => {
+  const emitAction = async (
+    event,
+    payload,
+    timeout = 15000
+  ) => {
     if (!socket?.connected) {
       throw new Error(
         "Waiting for server connection."
@@ -997,29 +1040,35 @@ export default function ChatPage() {
     }
 
     const result = await socket
-      .timeout(15000)
+      .timeout(timeout)
       .emitWithAck(event, payload);
 
     if (!result?.success) {
       throw new Error(
-        result?.message || "Unable to complete action."
+        result?.message ||
+        "Unable to complete action."
       );
     }
 
     return result;
   };
 
-  // SEND MESSAGE WITH OPTIONAL REPLY
+  // SEND TEXT OR MEDIA MESSAGE
 
   const sendMessage = async (
     content,
     clientMessageId,
-    replyTo = null
+    replyTo = null,
+    attachmentIds = [],
+    requestedConversationId = null
   ) => {
-    const conversationId = activeIdRef.current;
+    const conversationId =
+      requestedConversationId ||
+      activeIdRef.current;
 
     if (
       !conversationId ||
+      conversationId !== activeIdRef.current ||
       !canMessage(conversationId)
     ) {
       throw new Error(
@@ -1027,23 +1076,101 @@ export default function ChatPage() {
       );
     }
 
-    if (!content.trim()) return;
+    if (typeof content !== "string") {
+      throw new Error("Invalid message content.");
+    }
 
-    await emitAction("message:send", {
-      conversationId,
-      clientMessageId,
-      content: content.trim(),
-      replyTo,
-    });
+    const text = content.trim();
+
+    if (text.length > 4000) {
+      throw new Error(
+        "Messages cannot exceed 4000 characters."
+      );
+    }
+
+    // Validate attachment IDs before sending.
+
+    if (
+      !Array.isArray(attachmentIds) ||
+      attachmentIds.length > 5
+    ) {
+      throw new Error(
+        "A maximum of five attachments is allowed."
+      );
+    }
+
+    const normalizedIds = attachmentIds.map(
+      (id) => String(id).toLowerCase()
+    );
+
+    if (
+      normalizedIds.some(
+        (id) => !/^[a-f0-9]{24}$/.test(id)
+      ) ||
+      new Set(normalizedIds).size !==
+        normalizedIds.length
+    ) {
+      throw new Error(
+        "Invalid or duplicate attachment IDs."
+      );
+    }
+
+    if (!text && normalizedIds.length === 0) {
+      throw new Error(
+        "Enter a message or select an attachment."
+      );
+    }
+
+    // Uploads are already completed through REST.
+    // Only attachment IDs are sent through Socket.IO.
+
+    const result = await emitAction(
+      "message:send",
+      {
+        conversationId,
+        clientMessageId,
+        content: text,
+        replyTo,
+        attachmentIds: normalizedIds,
+      },
+      normalizedIds.length > 0
+        ? 30000
+        : 15000
+    );
+
+    cacheGeneration.current += 1;
+
+    messageCacheRef.current.invalidate(
+      user.id,
+      conversationId
+    );
 
     if (activeIdRef.current === conversationId) {
-      reloadHistory();
+      const confirmedMessage = result.message;
+
+      if (
+        confirmedMessage?._id &&
+        getId(confirmedMessage.conversationId) === conversationId &&
+        !historyAbortRef.current
+      ) {
+        setMessages((previous) =>
+          previous.some(
+            (item) => item._id === confirmedMessage._id
+          )
+            ? previous
+            : mergeMessages(previous, [confirmedMessage])
+        );
+      } else {
+        reloadHistory();
+      }
     }
 
     scheduleRefresh();
+
+    return result.message;
   };
 
-  // EDIT MESSAGE
+  // EDIT MESSAGE OR CAPTION
 
   const handleEditMessage = async (
     messageId,
@@ -1135,6 +1262,36 @@ export default function ChatPage() {
 
   // DELETE CONVERSATION
 
+  const handlePinChat = async (conversationId, pinned) => {
+    try {
+      const updated = await setChatPin(
+        conversationId,
+        pinned
+      );
+
+      refreshVersion.current += 1;
+
+      const next = conversationsRef.current.map(
+        (item) =>
+          item._id === conversationId
+            ? {
+                ...item,
+                pinnedAt: updated.pinnedAt || null,
+              }
+            : item
+      );
+
+      conversationsRef.current = next;
+      setConversations(next);
+
+      await refreshConversations(true);
+    } catch (error) {
+      throw new Error(
+        getErrorMessage(error, "Unable to update chat pin.")
+      );
+    }
+  };
+
   const handleDeleteChat = async () => {
     const conversationId = activeIdRef.current;
 
@@ -1187,7 +1344,11 @@ export default function ChatPage() {
   // LOAD OLDER MESSAGES
 
   const loadOlderMessages = async () => {
-    if (!activeId || !nextCursor || loadingOlder) {
+    if (
+      !activeId ||
+      !nextCursor ||
+      loadingOlder
+    ) {
       return;
     }
 
@@ -1254,7 +1415,7 @@ export default function ChatPage() {
     refreshPermissions();
   };
 
-  // LOGOUT
+  // OPEN NOTIFICATION
 
   const handleOpenNotification = async (item) => {
     if (!item) return;
@@ -1273,7 +1434,9 @@ export default function ChatPage() {
         );
 
         if (!target) {
-          setError("This conversation is no longer available.");
+          setError(
+            "This conversation is no longer available."
+          );
           return;
         }
 
@@ -1298,15 +1461,21 @@ export default function ChatPage() {
     notificationCenter.dismissToast(item.id);
   };
 
+  // LOGOUT
+
   const handleLogout = async () => {
     notificationCenter.clearNotifications();
+
     cacheGeneration.current += 1;
     messageCacheRef.current.clear();
+
     historyAbortRef.current?.abort();
 
     try {
       await logout();
+
       clearLastConversation(user.id);
+
       socket?.disconnect();
     } catch {
       setError(
@@ -1314,6 +1483,8 @@ export default function ChatPage() {
       );
     }
   };
+
+  // MESSAGING PERMISSION
 
   const messagingAllowed = Boolean(
     activeConversation &&
@@ -1327,7 +1498,7 @@ export default function ChatPage() {
     )
   );
 
-  // UI
+  // USER INTERFACE
 
   return (
     <main
@@ -1338,14 +1509,26 @@ export default function ChatPage() {
       <ChatSidebar
         notificationBell={
           <NotificationBell
-          notifications={notificationCenter.notifications}
-          unreadCount={notificationCenter.unreadCount}
-          onMarkAsRead={notificationCenter.markAsRead}
-          onMarkAllAsRead={notificationCenter.markAllAsRead}
-          onRemove={notificationCenter.removeNotification}
-          onClear={notificationCenter.clearNotifications}
-          onOpen={handleOpenNotification}
-        />
+            notifications={
+              notificationCenter.notifications
+            }
+            unreadCount={
+              notificationCenter.unreadCount
+            }
+            onMarkAsRead={
+              notificationCenter.markAsRead
+            }
+            onMarkAllAsRead={
+              notificationCenter.markAllAsRead
+            }
+            onRemove={
+              notificationCenter.removeNotification
+            }
+            onClear={
+              notificationCenter.clearNotifications
+            }
+            onOpen={handleOpenNotification}
+          />
         }
         user={user}
         conversations={conversations}
@@ -1382,6 +1565,8 @@ export default function ChatPage() {
         onUnsendMessage={handleUnsendMessage}
         onClearChat={handleClearChat}
         onDeleteChat={handleDeleteChat}
+        onPinChat={handlePinChat}
+        socket={socket}
       />
 
       {modal && (
@@ -1394,8 +1579,6 @@ export default function ChatPage() {
           socket={socket}
         />
       )}
-
-      
 
       <NotificationToast
         notifications={notificationCenter.toasts}
@@ -1413,7 +1596,7 @@ export default function ChatPage() {
             onClick={() => setError("")}
             aria-label="Dismiss error"
           >
-            ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â
+            Ã—
           </button>
         </div>
       )}

@@ -1,0 +1,557 @@
+/* ConnectFlow - Professional Pastel Design */
+
+:root {
+    --cf-background: #f2eef8;
+    --cf-panel: rgba(255, 255, 255, 0.92);
+    --cf-text: #40394d;
+    --cf-muted: #746b82;
+    --cf-border: #e2dbea;
+    --cf-primary: #78619e;
+    --cf-outgoing: #e1d5f2;
+    --cf-incoming: #ffffff;
+    --cf-hover: #ede6f6;
+    --cf-wallpaper: url("/wallpapers/pastel-light.svg");
+}
+
+:root[data-theme="dark"] {
+    --cf-background: #23222e;
+    --cf-panel: rgba(49, 47, 62, 0.96);
+    --cf-text: #eee9f5;
+    --cf-muted: #bdb3cc;
+    --cf-border: #494456;
+    --cf-primary: #b6a1dc;
+    --cf-outgoing: #514363;
+    --cf-incoming: #363442;
+    --cf-hover: #41394f;
+    --cf-wallpaper: url("/wallpapers/pastel-dark.svg");
+}
+
+body {
+    background-color: var(--cf-background);
+}
+
+.chat-sidebar,
+.chat-window {
+    color: var(--cf-text);
+    background: var(--cf-panel);
+    border-color: var(--cf-border);
+}
+
+.chat-window .message-area {
+    background-color: var(--cf-background);
+    background-image: var(--cf-wallpaper);
+    background-repeat: repeat;
+    background-size: 155px 155px;
+}
+
+.chat-window .message-row .message-bubble {
+    background: var(--cf-incoming);
+    color: var(--cf-text);
+    border: 1px solid var(--cf-border);
+    border-radius: 16px;
+    box-shadow: 0 2px 6px rgba(35, 25, 50, 0.04);
+}
+
+.chat-window .message-row.own .message-bubble,
+.chat-window .message-row.sent .message-bubble,
+.chat-window .message-row.outgoing .message-bubble {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+}
+
+.chat-window header,
+.chat-sidebar header,
+.chat-window form:has(textarea) {
+    background: var(--cf-panel);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+    backdrop-filter: blur(12px);
+}
+
+.chat-window textarea,
+.chat-sidebar input {
+    background: var(--cf-background);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+    border-radius: 12px;
+}
+
+.chat-window textarea::placeholder,
+.chat-sidebar input::placeholder {
+    color: var(--cf-muted);
+}
+
+.chat-sidebar .icon-button,
+.chat-window .icon-button {
+    color: var(--cf-primary);
+    border-radius: 10px;
+}
+
+.chat-sidebar .icon-button:hover,
+.chat-window .icon-button:hover {
+    background: var(--cf-hover);
+}
+
+.chat-window .message-meta {
+    color: var(--cf-muted);
+}
+
+.chat-window .cf-pinned-messages {
+    background: var(--cf-panel);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+@media (max-width: 768px) {
+    .chat-window .message-area {
+        background-size: 155px 155px;
+    }
+
+    .chat-window .message-row .message-bubble {
+        border-radius: 13px;
+    }
+}
+
+/* COORDINATED PASTEL PALETTE */
+
+:root {
+    --cf-background: #f5f0fa;
+    --cf-panel: #fcf9ff;
+    --cf-text: #453b53;
+    --cf-muted: #786d86;
+    --cf-border: #e4dbea;
+    --cf-primary: #80639f;
+    --cf-outgoing: #e8dff5;
+    --cf-incoming: #ffffff;
+    --cf-hover: #eee6f6;
+    --cf-pink: #f4dde8;
+    --cf-mint: #ddeee5;
+    --cf-blue: #dde8f5;
+}
+
+:root[data-theme="dark"] {
+    --cf-background: #302b3b;
+    --cf-panel: #393243;
+    --cf-text: #f1e8f8;
+    --cf-muted: #c3b7cf;
+    --cf-border: #51465e;
+    --cf-primary: #c6afe3;
+    --cf-outgoing: #51445f;
+    --cf-incoming: #403849;
+    --cf-hover: #493e56;
+    --cf-pink: #604553;
+    --cf-mint: #3d554c;
+    --cf-blue: #414f65;
+}
+
+#root .chat-sidebar,
+#root .chat-window {
+    background: var(--cf-panel);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+#root .chat-window .message-area {
+    background-color: var(--cf-background);
+    background-image: var(--cf-wallpaper);
+    background-size: 155px 155px;
+}
+
+#root .chat-sidebar input,
+#root .chat-window textarea {
+    background: var(--cf-background);
+    color: var(--cf-text);
+    border: 1px solid var(--cf-border);
+}
+
+#root .chat-sidebar button,
+#root .chat-window .icon-button {
+    border-radius: 12px;
+}
+
+#root .chat-sidebar button:hover,
+#root .chat-window .icon-button:hover {
+    background-color: var(--cf-hover);
+    color: var(--cf-text);
+}
+
+#root .chat-sidebar button[aria-selected="true"],
+#root .chat-sidebar button[aria-pressed="true"] {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+}
+
+#root .chat-window header,
+#root .chat-sidebar header,
+#root .chat-sidebar footer,
+#root .chat-window form:has(textarea),
+#root .cf-pinned-messages {
+    background: var(--cf-panel);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+#root .chat-window form button[type="submit"] {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+    border-radius: 13px;
+}
+
+#root .chat-window .message-meta {
+    color: var(--cf-muted);
+}
+
+#root .chat-window .message-bubble {
+    border-color: var(--cf-border);
+    box-shadow: 0 2px 8px #00000008;
+}
+
+@media (max-width: 768px) {
+    #root .chat-window .message-area {
+        background-size: 155px 155px;
+    }
+}
+
+/* FINAL PASTEL THEME INTEGRATION */
+
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+    --background: var(--cf-background);
+    --sidebar: var(--cf-panel);
+    --surface: var(--cf-hover);
+    --text: var(--cf-text);
+    --muted: var(--cf-muted);
+    --border: var(--cf-border);
+    --theme-input: var(--cf-background);
+    --theme-hover: var(--cf-hover);
+    --theme-bubble: var(--cf-incoming);
+    --theme-accent-text: #302539;
+}
+
+body {
+    color: var(--cf-text);
+    background: var(--cf-background);
+}
+
+/* Dashboard */
+
+#root .chat-sidebar {
+    background: var(--cf-panel);
+}
+
+#root .sidebar-brand,
+#root .sidebar-profile,
+#root .sidebar-heading {
+    background: transparent;
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+#root .chat-search {
+    background: var(--cf-background);
+    border-color: var(--cf-border);
+    border-radius: 14px;
+}
+
+#root .chat-search input {
+    background: transparent;
+    border: none;
+}
+
+#root .chat-filters button.active,
+#root .conversation-item.active,
+#root .conversation-item.selected {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+#root .conversation-item {
+    border-radius: 14px;
+}
+
+#root .conversation-item:hover {
+    background: var(--cf-hover);
+}
+
+#root .cf-add-people {
+    background: var(--cf-outgoing);
+}
+
+#root .cf-new-group {
+    background: var(--cf-mint);
+}
+
+#root .cf-invite-friends {
+    background: var(--cf-pink);
+}
+
+#root .cf-quick-action {
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+    border-radius: 13px;
+}
+
+#root .cf-quick-action:hover {
+    filter: brightness(0.97);
+}
+
+/* Profile settings */
+
+html body .cf-profile-modal {
+    --profile-bg: var(--cf-panel);
+    --profile-surface: var(--cf-background);
+    --profile-border: var(--cf-border);
+    --profile-text: var(--cf-text);
+    --profile-muted: var(--cf-muted);
+    --profile-accent: var(--cf-primary);
+
+    background: var(--cf-panel);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+    border-radius: 22px;
+}
+
+html body .cf-profile-save {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+}
+
+/* Notification panel */
+
+html body .cf-notification-panel {
+    --panel-bg: var(--cf-panel);
+    --panel-text: var(--cf-text);
+    --panel-muted: var(--cf-muted);
+    --panel-border: var(--cf-border);
+    --panel-hover: var(--cf-hover);
+    --panel-unread: var(--cf-outgoing);
+    --panel-accent: var(--cf-primary);
+}
+
+/* Authentication */
+
+#root .cf-auth-layout {
+    background: var(--cf-background);
+    color: var(--cf-text);
+}
+
+#root .cf-auth-showcase {
+    background:
+        radial-gradient(
+            ellipse at top left,
+            var(--cf-pink),
+            transparent 65%
+        ),
+        radial-gradient(
+            ellipse at bottom right,
+            var(--cf-blue),
+            transparent 65%
+        ),
+        var(--cf-outgoing);
+
+    color: var(--cf-text);
+}
+
+#root .cf-auth-panel {
+    background: var(--cf-panel);
+    color: var(--cf-text);
+}
+
+#root .cf-auth-layout h1,
+#root .cf-auth-layout h2,
+#root .cf-auth-layout h3,
+#root .cf-auth-layout label {
+    color: var(--cf-text);
+}
+
+#root .cf-auth-description,
+#root .cf-field-hint,
+#root .cf-showcase-footer,
+#root .cf-feature p,
+#root .cf-security-footer,
+#root .cf-switch-row {
+    color: var(--cf-muted);
+}
+
+#root .cf-auth-layout .cf-input {
+    background: var(--cf-background);
+    border-color: var(--cf-border);
+    color: var(--cf-text);
+    border-radius: 13px;
+}
+
+#root .cf-auth-layout input {
+    color: var(--cf-text);
+}
+
+#root .cf-auth-layout input::placeholder {
+    color: var(--cf-muted);
+}
+
+#root .cf-auth-layout .cf-submit {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+    border: 1px solid var(--cf-border);
+    border-radius: 13px;
+}
+
+#root .cf-auth-layout .cf-accent,
+#root .cf-auth-layout .cf-link-button {
+    color: var(--cf-primary);
+}
+
+#root .cf-auth-layout .cf-feature-icon,
+#root .cf-auth-layout .cf-brand-icon,
+#root .cf-auth-layout .cf-verification-icon {
+    background: var(--cf-outgoing);
+    color: var(--cf-primary);
+}
+
+/* Invitation page */
+
+#root .cf-invite-page {
+    --page-bg: var(--cf-background);
+    --page-card: var(--cf-panel);
+    --page-text: var(--cf-text);
+    --page-muted: var(--cf-muted);
+    --page-border: var(--cf-border);
+    --page-lavender: var(--cf-outgoing);
+    --page-lavender-text: var(--cf-text);
+    --page-pink: var(--cf-pink);
+    --page-mint: var(--cf-mint);
+    --page-mint-text: var(--cf-text);
+}
+
+/* Message menus and emoji picker */
+
+html body .chat-window {
+    --cf-menu-bg: var(--cf-panel);
+    --cf-menu-text: var(--cf-text);
+    --cf-menu-hover: var(--cf-hover);
+    --cf-menu-border: var(--cf-border);
+    --cf-preview-bg: var(--cf-background);
+}
+
+#root .chat-window .EmojiPickerReact {
+    --epr-bg-color: var(--cf-panel);
+    --epr-category-label-bg-color: var(--cf-panel);
+    --epr-text-color: var(--cf-text);
+    --epr-search-input-bg-color: var(--cf-background);
+    --epr-search-input-text-color: var(--cf-text);
+    --epr-search-border-color: var(--cf-border);
+    --epr-picker-border-color: var(--cf-border);
+    --epr-hover-bg-color: var(--cf-hover);
+    --epr-highlight-color: var(--cf-primary);
+}
+
+/* Keyboard accessibility */
+
+#root button:focus-visible,
+#root input:focus-visible,
+#root textarea:focus-visible {
+    outline: 2px solid var(--cf-primary);
+    outline-offset: 2px;
+}
+
+
+/* FINAL VISUAL POLISH */
+
+:root {
+    --cf-glass: rgba(252, 249, 255, 0.88);
+    --cf-pin-bg: #eae1f5;
+    --cf-avatar-bg: #d9cbea;
+    --cf-avatar-text: #514064;
+}
+
+:root[data-theme="dark"] {
+    --cf-glass: rgba(57, 50, 67, 0.92);
+    --cf-pin-bg: #45394f;
+    --cf-avatar-bg: #665477;
+    --cf-avatar-text: #f5edf9;
+}
+
+/* Small default doodles in both themes */
+
+#root .chat-window .message-area {
+    background-size: 120px 120px;
+}
+
+/* Soft glass panels */
+
+#root .chat-sidebar {
+    background: linear-gradient(
+        155deg,
+        var(--cf-glass),
+        var(--cf-panel)
+    );
+    border-right: 1px solid var(--cf-border);
+}
+
+#root .chat-window header,
+#root .chat-window form:has(textarea) {
+    background: var(--cf-glass);
+    backdrop-filter: blur(14px);
+}
+
+/* Pinned message banner */
+
+#root .chat-window .cf-pinned-messages,
+#root .chat-window .cf-pinned-messages > button {
+    background: var(--cf-pin-bg);
+    color: var(--cf-text);
+    border-color: var(--cf-border);
+}
+
+#root .cf-pinned-messages svg {
+    color: var(--cf-primary);
+}
+
+/* Conversation cards */
+
+#root .conversation-item {
+    border-radius: 14px;
+    transition: background-color 150ms ease;
+}
+
+#root .conversation-item.active,
+#root .conversation-item.selected {
+    box-shadow: inset 0 0 0 1px var(--cf-border);
+}
+
+/* Readable secondary text */
+
+#root .conversation-bottom,
+#root .message-meta,
+#root .profile-info small {
+    color: var(--cf-muted);
+}
+
+#root .chat-window .message-meta {
+    font-size: 11px;
+}
+
+/* Composer */
+
+#root .chat-window textarea {
+    border-radius: 15px;
+}
+
+#root .chat-window form button[type="submit"]:not(:disabled) {
+    background: var(--cf-outgoing);
+    color: var(--cf-text);
+    border: 1px solid var(--cf-border);
+}
+
+@media (max-width: 768px) {
+    #root .chat-window .message-area {
+        background-size: 110px 110px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #root .conversation-item {
+        transition: none;
+    }
+}

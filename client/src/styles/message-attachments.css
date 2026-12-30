@@ -1,0 +1,228 @@
+
+.cf-message-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(290px, 100%);
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.cf-media-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(139, 120, 190, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.cf-media-information {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  min-width: 0;
+}
+
+.cf-media-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #e8dff8;
+  color: #7956b3;
+}
+
+.cf-media-image {
+  background: #dcefe4;
+  color: #43886b;
+}
+
+.cf-media-video {
+  background: #f8ddeb;
+  color: #b65d89;
+}
+
+.cf-media-document {
+  background: #ddeafa;
+  color: #527eae;
+}
+
+.cf-media-audio,
+.cf-media-voice {
+  background: #fff0df;
+  color: #ad7941;
+}
+
+.cf-media-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cf-media-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cf-media-size {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.cf-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cf-media-action {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background 160ms;
+}
+
+.cf-media-action:hover:not(:disabled) {
+  background: rgba(139, 120, 190, 0.14);
+}
+
+.cf-media-action:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.cf-media-preview {
+  position: relative;
+  padding: 8px;
+}
+
+.cf-media-preview img,
+.cf-media-preview video {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.cf-media-preview video {
+  background: #17151c;
+}
+
+.cf-media-preview audio {
+  display: block;
+  width: 100%;
+  height: 42px;
+  margin-top: 28px;
+}
+
+.cf-media-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(20, 20, 30, 0.65);
+  color: white;
+  cursor: pointer;
+}
+
+.cf-media-loading,
+.cf-media-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 11px;
+}
+
+.cf-media-loading {
+  opacity: 0.8;
+}
+
+.cf-media-error {
+  color: #b94560;
+  background: rgba(212, 92, 115, 0.08);
+}
+
+.cf-media-loading button,
+.cf-media-error button {
+  padding: 3px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cf-media-spinner {
+  animation: cf-media-spin 850ms linear infinite;
+}
+
+@keyframes cf-media-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-theme="dark"] .cf-media-card {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] .cf-media-error {
+  color: #f0a0b0;
+}
+
+@media (max-width: 600px) {
+  .cf-message-attachments {
+    width: min(250px, 100%);
+  }
+
+  .cf-media-information {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .cf-media-icon {
+    width: 35px;
+    height: 35px;
+    flex-basis: 35px;
+  }
+
+  .cf-media-action {
+    width: 27px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-media-spinner {
+    animation: none;
+  }
+
+  .cf-media-action {
+    transition: none;
+  }
+}

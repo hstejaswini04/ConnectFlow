@@ -264,3 +264,24 @@ export const formatTime = (value) => {
     minute: "2-digit",
   });
 };
+
+// PIN OR UNPIN CHAT
+
+export const setChatPin = async (
+  conversationId,
+  pinned
+) => {
+  if (
+    !/^[a-f0-9]{24}$/i.test(conversationId) ||
+    typeof pinned !== "boolean"
+  ) {
+    throw new Error("Invalid pin request.");
+  }
+
+  const { data } = await api.patch(
+    `/conversations/${conversationId}/pin`,
+    { pinned }
+  );
+
+  return data.conversation;
+};

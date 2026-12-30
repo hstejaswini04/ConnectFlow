@@ -1,0 +1,87 @@
+/* CHAT OVERLAY STACKING FIXES */
+
+.chat-window .message-area {
+  position: relative;
+  isolation: isolate;
+  z-index: 1;
+}
+
+/* Default message stacking */
+
+.chat-window .cf-swipe-message {
+  position: relative;
+  z-index: 0;
+}
+
+/* Raise the entire message when a menu is open */
+
+.chat-window .cf-swipe-message:has(
+  .cf-message-menu-button[aria-expanded="true"]
+),
+.chat-window .cf-swipe-message:has(
+  .cf-message-dropdown
+),
+.chat-window .cf-swipe-message:has(
+  .cf-reaction-picker
+),
+.chat-window .cf-swipe-message:has(
+  .cf-reaction-details
+) {
+  z-index: 20;
+}
+
+/* Prevent menu clipping inside message wrappers */
+
+.chat-window .cf-swipe-message,
+.chat-window .cf-swipe-content,
+.chat-window .message-row,
+.chat-window .message-bubble {
+  overflow: visible;
+}
+
+/* Message dropdown */
+
+.chat-window .cf-message-dropdown {
+  z-index: 60;
+  max-width: calc(100vw - 40px);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+/* Reaction overlays */
+
+.chat-window .cf-reaction-picker {
+  z-index: 65;
+}
+
+.chat-window .cf-reaction-details {
+  z-index: 70;
+}
+
+/* Keep pinned messages above the message area */
+
+.chat-window .cf-pinned-messages {
+  position: relative;
+  z-index: 25;
+}
+
+.chat-window .chat-header {
+  position: relative;
+  z-index: 30;
+}
+
+/* Keep composer overlays above chat messages */
+
+.chat-window form:has(textarea) {
+  position: relative;
+  z-index: 35;
+}
+
+/* Responsive dropdown */
+
+@media (max-width: 700px) {
+  .chat-window .cf-message-dropdown {
+    min-width: 180px;
+    max-width: calc(100vw - 32px);
+  }
+}

@@ -329,6 +329,7 @@ export const formatConversation = async (
 
   return {
     ...formatted,
+    pinnedAt: member.pinnedAt || null,
     unreadCount,
     canSendMessages,
     hidden,
@@ -466,6 +467,7 @@ export const deleteConversation = async (
       "members.userId": userId,
     },
     {
+      $set: { "members.$.pinnedAt": null },
       $max: {
         "members.$.clearedAt": deletedAt,
         "members.$.deletedAt": deletedAt,
@@ -527,4 +529,56 @@ export const reopenConversation = async (
     conversation,
     userId
   );
+};
+
+// PIN OR UNPIN CONVERSATION FOR CURRENT USER
+
+export const setConversationPin = async (
+  conversationId,
+  userId,
+  pinned
+) => {
+  const existing = await requireConversationMembership(
+    conversationId,
+    userId
+  );
+
+  const member = getMember(existing, userId);
+
+  const lastVisibleMessage =
+    await getLastVisibleMessage(existing, userId);
+
+  if (
+    !member ||
+    isConversationHidden(existing, userId, lastVisibleMessage)
+  ) {
+    throw createError("Conversation not found.", 404);
+  }
+
+  const pinnedAt = pinned
+    ? member.pinnedAt || new Date()
+    : null;
+
+  const conversation = await Conversation.findOneAndUpdate(
+    {
+      _id: conversationId,
+      "members.userId": userId,
+    },
+    {
+      $set: {
+        "members.$.pinnedAt": pinnedAt,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+      timestamps: false,
+    }
+  );
+
+  if (!conversation) {
+    throw createError("Conversation not found.", 404);
+  }
+
+  return formatConversation(conversation, userId);
 };

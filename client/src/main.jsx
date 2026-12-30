@@ -16,3 +16,4 @@ createRoot(document.getElementById("root")).render(
     </BrowserRouter>
   </StrictMode>
 );
+import './styles/pastel-theme.css';

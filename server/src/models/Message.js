@@ -1,4 +1,7 @@
+
 import mongoose from "mongoose";
+
+const MAX_ATTACHMENTS = 5;
 
 const receiptSchema = new mongoose.Schema(
   {
@@ -40,9 +43,14 @@ const messageSchema = new mongoose.Schema(
 
     content: {
       type: String,
+
       required: function () {
-        return !this.deletedAt;
+        return (
+          !this.deletedAt &&
+          this.type === "text"
+        );
       },
+
       trim: true,
       maxlength: 4000,
       default: "",
@@ -50,8 +58,39 @@ const messageSchema = new mongoose.Schema(
 
     type: {
       type: String,
-      enum: ["text"],
+      enum: ["text", "media"],
       default: "text",
+    },
+
+    attachments: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Attachment",
+        },
+      ],
+
+      default: [],
+
+      validate: {
+        validator: function (ids) {
+          if (!Array.isArray(ids)) {
+            return false;
+          }
+
+          if (ids.length > MAX_ATTACHMENTS) {
+            return false;
+          }
+
+          const uniqueIds = new Set(
+            ids.map((id) => String(id))
+          );
+
+          return uniqueIds.size === ids.length;
+        },
+
+        message: "Invalid attachment list.",
+      },
     },
 
     replyTo: {
@@ -101,6 +140,7 @@ const messageSchema = new mongoose.Schema(
         if (ret.deletedAt) {
           ret.content = "";
           ret.replyTo = null;
+          ret.attachments = [];
         }
 
         if (
@@ -109,6 +149,7 @@ const messageSchema = new mongoose.Schema(
           ret.replyTo.deletedAt
         ) {
           ret.replyTo.content = "";
+          ret.replyTo.attachments = [];
         }
 
         return ret;
@@ -117,11 +158,57 @@ const messageSchema = new mongoose.Schema(
   }
 );
 
+// Validate text and media message structure.
+
+messageSchema.pre("validate", function () {
+  if (this.deletedAt) {
+    return;
+  }
+
+  const hasContent =
+    typeof this.content === "string" &&
+    this.content.trim().length > 0;
+
+  const hasAttachments =
+    Array.isArray(this.attachments) &&
+    this.attachments.length > 0;
+
+  if (this.type === "text") {
+    if (!hasContent) {
+      this.invalidate(
+        "content",
+        "Text messages cannot be empty."
+      );
+    }
+
+    if (hasAttachments) {
+      this.invalidate(
+        "attachments",
+        "Text messages cannot contain attachments."
+      );
+    }
+  }
+
+  if (
+    this.type === "media" &&
+    !hasAttachments
+  ) {
+    this.invalidate(
+      "attachments",
+      "Media messages require an attachment."
+    );
+  }
+});
+
+// Efficient conversation history queries.
+
 messageSchema.index({
   conversationId: 1,
   createdAt: -1,
   _id: -1,
 });
+
+// Prevent duplicate messages during retries.
 
 messageSchema.index(
   {

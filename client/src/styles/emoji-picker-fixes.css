@@ -1,0 +1,80 @@
+/* EMOJI PICKER REFINEMENT */
+
+.chat-window .EmojiPickerReact {
+  --epr-bg-color: #faf8ff;
+  --epr-category-label-bg-color: #faf8ff;
+  --epr-text-color: #403653;
+  --epr-search-input-bg-color: #f0edf6;
+  --epr-search-input-text-color: #403653;
+  --epr-search-border-color: #ded8eb;
+  --epr-highlight-color: var(--accent, #a797cb);
+  --epr-hover-bg-color: #e9e2f5;
+  --epr-picker-border-color: #ded8eb;
+
+  border-radius: 16px !important;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, .18);
+  max-width: calc(100vw - 32px);
+  max-height: min(420px, 55dvh);
+  overflow: hidden;
+  font-family: inherit;
+}
+
+/* Correct search icon and placeholder overlap */
+
+.chat-window .EmojiPickerReact input.epr-search {
+  padding-left: 38px !important;
+  padding-right: 30px !important;
+  box-sizing: border-box;
+  font-size: 13px;
+  text-indent: 0;
+  border-radius: 10px;
+  background-position: 12px center !important;
+  box-shadow: none !important;
+}
+
+.chat-window .EmojiPickerReact input.epr-search:focus {
+  outline: none;
+  border-color: var(--accent, #a797cb);
+  box-shadow: none !important;
+}
+
+/* Category and emoji spacing */
+
+.chat-window .EmojiPickerReact .epr-category-nav {
+  padding: 10px 12px;
+  gap: 5px;
+}
+
+.chat-window .EmojiPickerReact .epr-emoji-category-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-window .EmojiPickerReact .epr-preview {
+  min-height: 54px;
+  border-top: 1px solid var(--epr-picker-border-color);
+}
+
+/* Dark theme */
+
+[data-theme="dark"] .chat-window .EmojiPickerReact {
+  --epr-bg-color: #1b2738;
+  --epr-category-label-bg-color: #1b2738;
+  --epr-text-color: #e4eaf4;
+  --epr-search-input-bg-color: #111b2b;
+  --epr-search-input-text-color: #e4eaf4;
+  --epr-search-border-color: #35445b;
+  --epr-picker-border-color: #35445b;
+  --epr-hover-bg-color: #304058;
+  --epr-highlight-color: var(--accent, #38bfa9);
+}
+
+/* Smaller screens */
+
+@media (max-width: 700px) {
+  .chat-window .EmojiPickerReact {
+    max-width: calc(100vw - 24px);
+    max-height: 48dvh;
+    border-radius: 13px !important;
+  }
+}

@@ -24,6 +24,11 @@ const memberSchema = new mongoose.Schema(
       default: null,
     },
 
+    pinnedAt: {
+      type: Date,
+      default: null,
+    },
+
     muted: {
       type: Boolean,
       default: false,
@@ -37,6 +42,30 @@ const memberSchema = new mongoose.Schema(
     deletedAt: {
       type: Date,
       default: null,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+const pinnedMessageSchema = new mongoose.Schema(
+  {
+    messageId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Message",
+      required: true,
+    },
+
+    pinnedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+
+    pinnedAt: {
+      type: Date,
+      default: Date.now,
     },
   },
   {
@@ -110,6 +139,27 @@ const conversationSchema = new mongoose.Schema(
       immutable: true,
     },
 
+    pinnedMessages: {
+      type: [pinnedMessageSchema],
+      default: [],
+
+      validate: {
+        validator: function (pins) {
+          if (!Array.isArray(pins) || pins.length > 5) {
+            return false;
+          }
+
+          const ids = pins.map(
+            (pin) => String(pin.messageId)
+          );
+
+          return new Set(ids).size === ids.length;
+        },
+
+        message: "Invalid pinned message list.",
+      },
+    },
+
     lastMessage: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Message",
@@ -127,11 +177,13 @@ const conversationSchema = new mongoose.Schema(
     toJSON: {
       transform: (_doc, ret) => {
         delete ret.privateKey;
+        delete ret.pinnedMessages;
         delete ret.__v;
 
         if (Array.isArray(ret.members)) {
           ret.members.forEach((member) => {
             delete member.clearedAt;
+            delete member.pinnedAt;
             delete member.deletedAt;
           });
         }

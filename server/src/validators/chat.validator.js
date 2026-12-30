@@ -1,4 +1,7 @@
+
 import { z } from "zod";
+
+const MAX_ATTACHMENTS = 5;
 
 export const objectIdSchema = z
   .string()
@@ -30,6 +33,8 @@ export const createGroupSchema = z
   })
   .strict();
 
+// SEND TEXT OR MEDIA MESSAGE
+
 export const sendMessageSchema = z
   .object({
     conversationId: objectIdSchema,
@@ -41,12 +46,35 @@ export const sendMessageSchema = z
     content: z
       .string()
       .trim()
-      .min(1, "Message cannot be empty")
-      .max(4000, "Message is too long"),
+      .max(4000, "Message is too long")
+      .default(""),
+
+    attachmentIds: z
+      .array(objectIdSchema)
+      .max(
+        MAX_ATTACHMENTS,
+        "Maximum five attachments per message"
+      )
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Duplicate attachments are not allowed"
+      )
+      .default([]),
 
     replyTo: objectIdSchema.optional().nullable(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      data.content.length > 0 ||
+      data.attachmentIds.length > 0,
+    {
+      message: "Message cannot be empty",
+      path: ["content"],
+    }
+  );
+
+// EDIT MESSAGE
 
 export const editMessageSchema = z
   .object({

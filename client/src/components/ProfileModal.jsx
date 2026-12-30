@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 
 import Avatar from "./Avatar.jsx";
-import AvatarCropModal from "./AvatarCropModal.jsx";
+import { lazy as lazyCrop, Suspense as CropSuspense } from "react";
+const AvatarCropModal = lazyCrop(() => import("./AvatarCropModal.jsx"));
 
 import { useAuth } from "../context/AuthContext";
 
@@ -801,11 +802,11 @@ export default function ProfileModal({ onClose }) {
       </section>
 
       {cropImage && (
-        <AvatarCropModal
+        <CropSuspense fallback={<div role="status">Loading photo editor...</div>}><AvatarCropModal
           image={cropImage}
           onClose={closeCropEditor}
           onApply={handleCroppedAvatar}
-        />
+        /></CropSuspense>
       )}
     </div>
   );

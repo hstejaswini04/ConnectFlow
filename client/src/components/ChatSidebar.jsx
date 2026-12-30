@@ -1,4 +1,5 @@
-﻿
+import { Pin } from "lucide-react";
+
 import { useState } from "react";
 
 import {
@@ -61,6 +62,20 @@ export default function ChatSidebar({
       (filter === "groups" && chat.type === "group");
 
     return matchesQuery && matchesFilter;
+  }).sort((first, second) => {
+    const firstPin = first.pinnedAt
+      ? new Date(first.pinnedAt).getTime()
+      : 0;
+
+    const secondPin = second.pinnedAt
+      ? new Date(second.pinnedAt).getTime()
+      : 0;
+
+    return (
+      secondPin - firstPin ||
+      new Date(second.lastMessageAt || 0).getTime() -
+      new Date(first.lastMessageAt || 0).getTime()
+    );
   });
 
   return (
@@ -232,6 +247,20 @@ export default function ChatSidebar({
                 <div className="conversation-top">
                   <strong>{name}</strong>
 
+                  {chat.pinnedAt && (
+                    <Pin
+                      size={14}
+                      className="cf-chat-pin"
+                      aria-label="Pinned chat"
+                      style={{
+                        color: "var(--accent)",
+                        flexShrink: 0,
+                        marginRight: "auto",
+                        transform: "rotate(35deg)"
+                      }}
+                    />
+                  )}
+
                   <span>
                     {formatTime(
                       chat.lastMessage?.createdAt
@@ -242,9 +271,11 @@ export default function ChatSidebar({
                 <div className="conversation-bottom">
                   <p>
                     {chat.lastMessage?.deletedAt
-                      ? "Message deleted"
-                      : chat.lastMessage?.content ||
-                        "Start a conversation"}
+  ? "Message deleted"
+  : chat.lastMessage?.content ||
+    (chat.lastMessage?.type === "media"
+      ? "Attachment"
+      : "Start a conversation")}
                   </p>
 
                   {chat.unreadCount > 0 && (

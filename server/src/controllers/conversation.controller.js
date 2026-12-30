@@ -1,3 +1,5 @@
+import { getIO } from "../sockets/index.js";
+import { setConversationPin } from "../services/conversation.service.js";
 import Conversation from "../models/Conversation.js";
 
 import {
@@ -198,6 +200,19 @@ export const getConversations = async (
     // to the authenticated user.
 
     formatted.sort((first, second) => {
+
+      const firstPin = first.pinnedAt
+        ? new Date(first.pinnedAt).getTime()
+        : 0;
+
+      const secondPin = second.pinnedAt
+        ? new Date(second.pinnedAt).getTime()
+        : 0;
+
+      if (firstPin !== secondPin) {
+        return secondPin - firstPin;
+      }
+
       const difference =
         new Date(second.lastMessageAt).getTime() -
         new Date(first.lastMessageAt).getTime();
@@ -261,6 +276,66 @@ export const getConversation = async (
     return res.json({
       success: true,
       conversation: formatted,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// UPDATE PERSONAL CONVERSATION PIN
+
+export const updateConversationPin = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const result = objectIdSchema.safeParse(
+      req.params.conversationId
+    );
+
+    if (!result.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid conversation ID.",
+      });
+    }
+
+    if (
+      !req.body ||
+      typeof req.body.pinned !== "boolean" ||
+      Object.keys(req.body).length !== 1
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A boolean pinned value is required.",
+      });
+    }
+
+    const conversation = await setConversationPin(
+      result.data,
+      req.user._id,
+      req.body.pinned
+    );
+
+    // Synchronize personal pins across the user's devices.
+    try {
+      getIO()
+        .to(`user:${String(req.user._id)}`)
+        .emit("conversation:pinned", {
+          conversationId: result.data,
+        });
+    } catch (error) {
+      console.error(
+        "Pin synchronization failed:",
+        error.name
+      );
+    }
+
+
+    return res.json({
+      success: true,
+      conversation,
     });
   } catch (error) {
     next(error);

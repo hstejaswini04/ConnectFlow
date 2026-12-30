@@ -1,0 +1,169 @@
+.cf-pinned-messages {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 12;
+  min-width: 0;
+}
+
+.cf-pin-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: color-mix(
+    in srgb,
+    var(--accent, #a797cb) 13%,
+    var(--sidebar-bg, #faf8ff)
+  );
+  border-bottom: 1px solid rgba(128, 128, 128, .12);
+}
+
+.cf-pin-preview {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cf-pin-icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--accent, #8b75b7);
+  background: rgba(128, 128, 128, .09);
+}
+
+.cf-pin-text,
+.cf-pin-list-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cf-pin-text strong,
+.cf-pin-list-preview strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent, #8b75b7);
+}
+
+.cf-pin-text span,
+.cf-pin-list-preview span {
+  display: block;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-pin-expand,
+.cf-pin-unpin,
+.cf-pin-error button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cf-pin-expand:hover,
+.cf-pin-unpin:hover {
+  background: rgba(128, 128, 128, .12);
+}
+
+.cf-pin-unpin:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.cf-pin-list {
+  position: absolute;
+  top: 100%;
+  left: 12px;
+  right: 12px;
+  padding: 6px;
+  border-radius: 0 0 15px 15px;
+  background: var(--sidebar-bg, #faf8ff);
+  border: 1px solid rgba(128, 128, 128, .15);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .12);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.cf-pin-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border-radius: 9px;
+}
+
+.cf-pin-list-item:hover {
+  background: rgba(128, 128, 128, .07);
+}
+
+.cf-pin-list-preview {
+  flex: 1;
+  background: transparent;
+  border: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cf-pin-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #b45353;
+  background: #fff0f0;
+}
+
+.cf-pinned-messages button:focus-visible {
+  outline: 2px solid var(--accent, #8b75b7);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .cf-pin-banner,
+[data-theme="dark"] .cf-pin-list {
+  background: #263044;
+}
+
+[data-theme="dark"] .cf-pin-error {
+  background: #482c36;
+  color: #f4b6bd;
+}
+
+@media (max-width: 600px) {
+  .cf-pin-banner {
+    padding: 7px 10px;
+  }
+
+  .cf-pin-list {
+    left: 6px;
+    right: 6px;
+  }
+
+  .cf-pin-text span {
+    font-size: 12px;
+  }
+}

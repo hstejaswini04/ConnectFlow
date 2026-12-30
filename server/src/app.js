@@ -15,6 +15,7 @@ import connectionRoutes from "./routes/connection.routes.js";
 import profileRoutes from "./routes/profile.routes.js";
 import inviteRoutes from "./routes/invite.routes.js";
 import reactionRoutes from "./routes/reaction.routes.js";
+import attachmentRoutes from "./routes/attachment.routes.js";
 
 const app = express();
 
@@ -128,6 +129,8 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/invites", inviteRoutes);
 
 app.use("/api/reactions", reactionRoutes);
+
+app.use("/api/attachments", attachmentRoutes);
 
 // 404 HANDLER
 
