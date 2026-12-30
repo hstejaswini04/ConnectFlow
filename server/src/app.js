@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -12,6 +13,8 @@ import conversationRoutes from "./routes/conversation.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import connectionRoutes from "./routes/connection.routes.js";
 import profileRoutes from "./routes/profile.routes.js";
+import inviteRoutes from "./routes/invite.routes.js";
+import reactionRoutes from "./routes/reaction.routes.js";
 
 const app = express();
 
@@ -121,6 +124,10 @@ app.use("/api/conversations", conversationRoutes);
 app.use("/api/messages", messageRoutes);
 
 app.use("/api/profile", profileRoutes);
+
+app.use("/api/invites", inviteRoutes);
+
+app.use("/api/reactions", reactionRoutes);
 
 // 404 HANDLER
 

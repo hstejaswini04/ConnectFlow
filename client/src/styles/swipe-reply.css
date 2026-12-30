@@ -1,0 +1,71 @@
+
+.cf-swipe-message {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  isolation: isolate;
+}
+
+.cf-swipe-content {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.cf-swipe-indicator {
+  position: absolute;
+  top: calc(50% - 18px);
+  left: 12px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+
+  border-radius: 50%;
+
+  background: #e8dff8;
+  color: #7656a1;
+
+  pointer-events: none;
+
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cf-swipe-indicator.is-ready {
+  background: #cdb9eb;
+  color: #503375;
+
+  box-shadow:
+    0 3px 12px rgba(118, 86, 161, 0.18);
+}
+
+.cf-swipe-message.is-swiping {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+[data-theme="dark"] .cf-swipe-indicator {
+  background: #39304d;
+  color: #d8c4f4;
+}
+
+[data-theme="dark"] .cf-swipe-indicator.is-ready {
+  background: #624585;
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-swipe-content,
+  .cf-swipe-indicator {
+    transition: none !important;
+  }
+}

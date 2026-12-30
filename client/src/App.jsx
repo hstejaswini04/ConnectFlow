@@ -1,3 +1,4 @@
+
 import {
   Routes,
   Route,
@@ -7,11 +8,61 @@ import {
 import { LoaderCircle } from "lucide-react";
 
 import { useAuth } from "./context/AuthContext";
+
 import AuthPage from "./pages/AuthPage";
 import ChatPage from "./pages/ChatPage";
+import InvitePage from "./pages/InvitePage";
+
+import {
+  getPostLoginPath,
+} from "./utils/inviteRedirect";
+
+// AUTHENTICATED REDIRECTION
+
+function AuthenticatedRedirect() {
+  return (
+    <Navigate
+      to={getPostLoginPath()}
+      replace
+    />
+  );
+}
+
+// PROTECTED CHAT PAGE
+
+function ProtectedChat() {
+  const { isAuthenticated } = useAuth();
+
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+      />
+    );
+  }
+
+  const destination = getPostLoginPath();
+
+  if (destination !== "/chat") {
+    return (
+      <Navigate
+        to={destination}
+        replace
+      />
+    );
+  }
+
+  return <ChatPage />;
+}
+
+// MAIN APPLICATION ROUTER
 
 export default function App() {
-  const { loading, isAuthenticated } = useAuth();
+  const {
+    loading,
+    isAuthenticated,
+  } = useAuth();
 
   if (loading) {
     return (
@@ -34,37 +85,52 @@ export default function App() {
 
   return (
     <Routes>
+      {/* HOME ROUTE */}
+
       <Route
         path="/"
         element={
-          <Navigate
-            to={isAuthenticated ? "/chat" : "/login"}
-            replace
-          />
+          isAuthenticated
+            ? <AuthenticatedRedirect />
+            : <Navigate to="/login" replace />
         }
       />
+
+      {/* AUTHENTICATION ROUTE */}
 
       <Route
         path="/login"
         element={
           isAuthenticated
-            ? <Navigate to="/chat" replace />
+            ? <AuthenticatedRedirect />
             : <AuthPage />
         }
       />
 
+      {/* PROTECTED CHAT DASHBOARD */}
+
       <Route
         path="/chat"
-        element={
-          isAuthenticated
-            ? <ChatPage />
-            : <Navigate to="/login" replace />
-        }
+        element={<ProtectedChat />}
       />
+
+      {/* PERSONAL INVITATION ROUTE */}
+
+      <Route
+        path="/invite/:token"
+        element={<InvitePage />}
+      />
+
+      {/* FALLBACK ROUTE */}
 
       <Route
         path="*"
-        element={<Navigate to="/" replace />}
+        element={
+          <Navigate
+            to="/"
+            replace
+          />
+        }
       />
     </Routes>
   );

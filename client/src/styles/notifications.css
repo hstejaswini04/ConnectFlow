@@ -1,0 +1,236 @@
+
+.cf-notification-stack {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 2000;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  width: min(370px, calc(100vw - 32px));
+
+  pointer-events: none;
+}
+
+.cf-notification {
+  --notification-bg: #e8dff8;
+  --notification-color: #7656a1;
+
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+
+  padding: 16px;
+
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e6def0;
+  border-radius: 19px;
+
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+
+  box-shadow: 0 10px 35px rgba(64, 45, 91, 0.12);
+
+  pointer-events: auto;
+
+  animation: cf-notification-enter 240ms ease-out;
+}
+
+.cf-notification-request {
+  --notification-bg: #f8ddeb;
+  --notification-color: #ad527f;
+}
+
+.cf-notification-accepted {
+  --notification-bg: #ddf2e6;
+  --notification-color: #438361;
+}
+
+.cf-notification-group {
+  --notification-bg: #ddebfa;
+  --notification-color: #4877aa;
+}
+
+.cf-notification-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 44px;
+  height: 44px;
+
+  border-radius: 14px;
+
+  background: var(--notification-bg);
+  color: var(--notification-color);
+}
+
+.cf-notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.cf-notification-content strong {
+  display: block;
+
+  margin-bottom: 5px;
+
+  color: #392f48;
+  font-size: 14px;
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+}
+
+.cf-notification-content p {
+  margin: 0;
+
+  color: #756981;
+  font-size: 12px;
+  line-height: 1.6;
+
+  overflow-wrap: anywhere;
+}
+
+.cf-notification-action {
+  display: inline-flex;
+
+  margin-top: 10px;
+  padding: 7px 12px;
+
+  background: var(--notification-bg);
+  color: var(--notification-color);
+
+  border: none;
+  border-radius: 9px;
+
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+.cf-notification-action:hover {
+  filter: brightness(0.96);
+}
+
+.cf-notification-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 27px;
+  height: 27px;
+
+  background: transparent;
+  color: #93899e;
+
+  border: none;
+  border-radius: 8px;
+
+  cursor: pointer;
+}
+
+.cf-notification-close:hover {
+  background: #f0eaf7;
+  color: #624585;
+}
+
+.cf-notification button:focus-visible {
+  outline: 2px solid var(--notification-color);
+  outline-offset: 3px;
+}
+
+/* DARK MODE */
+
+[data-theme="dark"] .cf-notification {
+  --notification-bg: #39304d;
+  --notification-color: #d8c4f4;
+
+  background: rgba(33, 29, 43, 0.96);
+  border-color: #40364e;
+
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .cf-notification-request {
+  --notification-bg: #492f43;
+  --notification-color: #f3b9d8;
+}
+
+[data-theme="dark"] .cf-notification-accepted {
+  --notification-bg: #243f35;
+  --notification-color: #bde8d0;
+}
+
+[data-theme="dark"] .cf-notification-group {
+  --notification-bg: #29394f;
+  --notification-color: #bdd9fa;
+}
+
+[data-theme="dark"] .cf-notification-content strong {
+  color: #f2ebfa;
+}
+
+[data-theme="dark"] .cf-notification-content p {
+  color: #b8adc8;
+}
+
+[data-theme="dark"] .cf-notification-close:hover {
+  background: #40364e;
+  color: #f2ebfa;
+}
+
+/* ANIMATION */
+
+@keyframes cf-notification-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .cf-notification-stack {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+
+    width: auto;
+  }
+
+  .cf-notification {
+    padding: 13px;
+    border-radius: 16px;
+  }
+
+  .cf-notification-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-notification {
+    animation: none;
+  }
+
+  .cf-notification-action {
+    transition: none;
+  }
+}

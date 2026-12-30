@@ -1,0 +1,35 @@
+
+/* CONNECTFLOW — INVITATION SIDEBAR ACTION */
+
+.chat-sidebar .cf-invite-friends {
+  grid-column: 1 / -1;
+
+  width: 100%;
+  min-height: 42px;
+
+  background: #f8ddeb;
+  color: #98516f;
+
+  border: 1px solid rgba(152, 81, 111, 0.12);
+  border-radius: 13px;
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-sidebar .cf-invite-friends svg {
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .chat-sidebar .cf-invite-friends {
+  background: #492f43;
+  color: #f3c3dc;
+
+  border-color: rgba(243, 195, 220, 0.12);
+}
+
+@media (max-width: 480px) {
+  .chat-sidebar .cf-invite-friends {
+    min-height: 44px;
+  }
+}

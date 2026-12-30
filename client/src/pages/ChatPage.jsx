@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useRef,
@@ -7,6 +7,7 @@
 
 import { useAuth } from "../context/AuthContext";
 import useSocket from "../hooks/useSocket";
+import useReactionUpdates from "../hooks/useReactionUpdates";
 
 import ChatSidebar from "../components/ChatSidebar";
 import ChatWindow from "../components/ChatWindow";
@@ -25,6 +26,21 @@ import {
   getConnections,
 } from "../services/connection.service";
 
+import {
+  saveLastConversation,
+  getLastConversation,
+  clearLastConversation,
+} from "../utils/chatSession";
+
+import { createMessageCache } from "../utils/messageCache";
+
+import NotificationBell from "../components/NotificationBell";
+import NotificationToast from "../components/NotificationToast";
+
+import useNotifications from "../hooks/useNotifications";
+import useMessageNotifications from "../hooks/useMessageNotifications";
+
+import "../styles/notification-dashboard.css";
 import "../styles/chat.css";
 
 // MESSAGE HELPERS
@@ -87,7 +103,47 @@ export default function ChatPage() {
   const [historyRevision, setHistoryRevision] = useState(0);
   const [permissionsReady, setPermissionsReady] = useState(false);
 
+  const messageCacheRef = useRef(null);
+  const cacheGeneration = useRef(0);
+  const historyAbortRef = useRef(null);
+
+  if (!messageCacheRef.current) {
+    messageCacheRef.current = createMessageCache();
+  }
+
+  const notificationCenter = useNotifications({
+    userId: user.id,
+    enabled: user.preferences?.notifications !== false,
+  });
+
+  useMessageNotifications({
+    socket,
+    userId: user.id,
+    activeId,
+    addNotification: notificationCenter.addNotification,
+  });
+
   const activeIdRef = useRef(null);
+
+  const invalidateReactionCache = useCallback(
+    (conversationId) => {
+      cacheGeneration.current += 1;
+
+      messageCacheRef.current.invalidate(
+        user.id,
+        conversationId
+      );
+    },
+    [user.id]
+  );
+
+  useReactionUpdates({
+    socket,
+    activeId,
+    setMessages,
+    onInvalidate: invalidateReactionCache,
+  });
+  const restoredChatRef = useRef(false);
   const conversationsRef = useRef([]);
   const readTimer = useRef(null);
   const refreshTimer = useRef(null);
@@ -106,6 +162,14 @@ export default function ChatPage() {
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
+
+  useEffect(() => {
+    return () => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
+      historyAbortRef.current?.abort();
+    };
+  }, [user.id]);
 
   // CHECK MESSAGING PERMISSION
 
@@ -184,6 +248,9 @@ export default function ChatPage() {
   const refreshPermissions = useCallback(async () => {
     const version = ++permissionVersion.current;
 
+    cacheGeneration.current += 1;
+    messageCacheRef.current.clear();
+
     permissionsReadyRef.current = false;
     setPermissionsReady(false);
 
@@ -252,6 +319,14 @@ export default function ChatPage() {
   // SELECT CONVERSATION
 
   const selectConversation = useCallback((id) => {
+    restoredChatRef.current = true;
+
+    if (id) {
+      saveLastConversation(user.id, id);
+    } else {
+      clearLastConversation(user.id);
+    }
+
     if (activeIdRef.current === id) return;
 
     historyVersion.current += 1;
@@ -259,18 +334,69 @@ export default function ChatPage() {
 
     clearTimeout(readTimer.current);
 
-    setMessages([]);
-    setHasMore(false);
-    setNextCursor(null);
+    historyAbortRef.current?.abort();
+
+    const cached =
+      id &&
+      socket?.connected &&
+      permissionsReadyRef.current &&
+      canMessage(id) &&
+      document.visibilityState === "visible"
+        ? messageCacheRef.current.get(user.id, id)
+        : null;
+
+    setMessages(cached?.messages || []);
+    setHasMore(cached?.hasMore || false);
+    setNextCursor(cached?.nextCursor || null);
     setLoadingOlder(false);
-    setLoadingMessages(Boolean(id));
+    setLoadingMessages(Boolean(id && !cached));
     setActiveId(id);
-  }, []);
+  }, [user.id, socket, canMessage]);
+
+  // RESTORE LAST AUTHORIZED CONVERSATION
+
+  useEffect(() => {
+    if (
+      restoredChatRef.current ||
+      loadingChats ||
+      !permissionsReady
+    ) {
+      return;
+    }
+
+    restoredChatRef.current = true;
+
+    const savedId = getLastConversation(user.id);
+
+    if (!savedId) return;
+
+    const savedChat = conversations.find(
+      (conversation) =>
+        conversation._id === savedId &&
+        !conversation.hidden
+    );
+
+    if (savedChat && canMessage(savedId)) {
+      selectConversation(savedId);
+    } else {
+      clearLastConversation(user.id);
+    }
+  }, [
+    user.id,
+    loadingChats,
+    permissionsReady,
+    conversations,
+    canMessage,
+    selectConversation,
+  ]);
 
   // RELOAD CURRENT HISTORY
 
   const reloadHistory = useCallback(() => {
     historyVersion.current += 1;
+    cacheGeneration.current += 1;
+    messageCacheRef.current.clear();
+    historyAbortRef.current?.abort();
 
     setLoadingOlder(false);
     setHasMore(false);
@@ -334,11 +460,29 @@ export default function ChatPage() {
 
     const version = ++historyVersion.current;
 
+    const controller = new AbortController();
+    historyAbortRef.current?.abort();
+    historyAbortRef.current = controller;
+
+    const generation = cacheGeneration.current;
+
+    const cached =
+      socket?.connected &&
+      permissionsReadyRef.current &&
+      canMessage(activeId) &&
+      document.visibilityState === "visible"
+        ? messageCacheRef.current.get(user.id, activeId)
+        : null;
+
     const loadHistory = async () => {
-      setLoadingMessages(true);
+      setLoadingMessages(!cached);
 
       try {
-        const result = await getMessages(activeId);
+        const result = await getMessages(
+          activeId,
+          undefined,
+          { signal: controller.signal }
+        );
 
         if (
           !active ||
@@ -355,6 +499,20 @@ export default function ChatPage() {
 
         setHasMore(result.hasMore);
         setNextCursor(result.nextCursor);
+
+        if (
+          generation === cacheGeneration.current &&
+          socket?.connected &&
+          permissionsReadyRef.current &&
+          canMessage(activeId) &&
+          document.visibilityState === "visible"
+        ) {
+          messageCacheRef.current.set(
+            user.id,
+            activeId,
+            result
+          );
+        }
 
         if (
           socket?.connected &&
@@ -377,12 +535,25 @@ export default function ChatPage() {
 
           markAsRead(activeId);
         }
-      } catch {
+      } catch (err) {
         if (
+          !controller.signal.aborted &&
           active &&
           version === historyVersion.current
         ) {
-          setError("Unable to load message history.");
+          cacheGeneration.current += 1;
+          messageCacheRef.current.clear();
+
+          setMessages([]);
+          setHasMore(false);
+          setNextCursor(null);
+
+          setError(
+            getErrorMessage(
+              err,
+              "Unable to load message history."
+            )
+          );
         }
       } finally {
         if (
@@ -391,6 +562,10 @@ export default function ChatPage() {
         ) {
           setLoadingMessages(false);
         }
+
+        if (historyAbortRef.current === controller) {
+          historyAbortRef.current = null;
+        }
       }
     };
 
@@ -398,6 +573,11 @@ export default function ChatPage() {
 
     return () => {
       active = false;
+      controller.abort();
+
+      if (historyAbortRef.current === controller) {
+        historyAbortRef.current = null;
+      }
     };
   }, [
     activeId,
@@ -449,6 +629,8 @@ export default function ChatPage() {
     };
 
     const handleNewMessage = (message) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       const conversationId =
         getId(message.conversationId);
 
@@ -462,9 +644,11 @@ export default function ChatPage() {
           mergeMessages(previous, [message])
         );
 
-        // Prevent an older history response
-        // from overwriting the new message.
-        reloadHistory();
+        // Refresh only when an older history request
+        // could overwrite this incoming message.
+        if (historyAbortRef.current) {
+          reloadHistory();
+        }
       }
 
       if (
@@ -486,6 +670,8 @@ export default function ChatPage() {
     // EDITED OR UNSENT MESSAGE
 
     const handleMessageUpdated = (message) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       const conversationId =
         getId(message.conversationId);
 
@@ -524,6 +710,8 @@ export default function ChatPage() {
       messageId,
       conversationId,
     }) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       if (activeIdRef.current === conversationId) {
         setMessages((previous) =>
           previous
@@ -546,6 +734,8 @@ export default function ChatPage() {
     const handleChatCleared = ({
       conversationId,
     }) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       if (activeIdRef.current === conversationId) {
         setMessages([]);
         reloadHistory();
@@ -559,6 +749,8 @@ export default function ChatPage() {
     const handleChatDeleted = ({
       conversationId,
     }) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       if (activeIdRef.current === conversationId) {
         selectConversation(null);
       }
@@ -575,6 +767,8 @@ export default function ChatPage() {
     };
 
     const handleChatReopened = () => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       refreshConversations(true);
     };
 
@@ -663,6 +857,8 @@ export default function ChatPage() {
     // INDIVIDUAL DELIVERY AND READ RECEIPTS
 
     const handleReceipt = (data) => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       setMessages((previous) =>
         previous.map((message) => {
           if (
@@ -695,6 +891,8 @@ export default function ChatPage() {
     };
 
     const handleDisconnect = () => {
+      cacheGeneration.current += 1;
+      messageCacheRef.current.clear();
       permissionVersion.current += 1;
 
       permissionsReadyRef.current = false;
@@ -759,6 +957,8 @@ export default function ChatPage() {
   useEffect(() => {
     const handleVisibility = async () => {
       if (document.visibilityState !== "visible") {
+        cacheGeneration.current += 1;
+        messageCacheRef.current.clear();
         return;
       }
 
@@ -1056,9 +1256,57 @@ export default function ChatPage() {
 
   // LOGOUT
 
+  const handleOpenNotification = async (item) => {
+    if (!item) return;
+
+    if (item.conversationId) {
+      try {
+        const latest = await getConversations();
+
+        const available = latest.filter(
+          (conversation) => !conversation.hidden
+        );
+
+        const target = available.find(
+          (conversation) =>
+            conversation._id === item.conversationId
+        );
+
+        if (!target) {
+          setError("This conversation is no longer available.");
+          return;
+        }
+
+        refreshVersion.current += 1;
+
+        conversationsRef.current = available;
+        setConversations(available);
+
+        selectConversation(target._id);
+      } catch {
+        setError("Unable to open this conversation.");
+        return;
+      }
+    } else if (
+      item.type === "request" ||
+      item.type === "accepted"
+    ) {
+      setModal("private");
+    }
+
+    notificationCenter.markAsRead(item.id);
+    notificationCenter.dismissToast(item.id);
+  };
+
   const handleLogout = async () => {
+    notificationCenter.clearNotifications();
+    cacheGeneration.current += 1;
+    messageCacheRef.current.clear();
+    historyAbortRef.current?.abort();
+
     try {
       await logout();
+      clearLastConversation(user.id);
       socket?.disconnect();
     } catch {
       setError(
@@ -1088,6 +1336,17 @@ export default function ChatPage() {
       }
     >
       <ChatSidebar
+        notificationBell={
+          <NotificationBell
+          notifications={notificationCenter.notifications}
+          unreadCount={notificationCenter.unreadCount}
+          onMarkAsRead={notificationCenter.markAsRead}
+          onMarkAllAsRead={notificationCenter.markAllAsRead}
+          onRemove={notificationCenter.removeNotification}
+          onClear={notificationCenter.clearNotifications}
+          onOpen={handleOpenNotification}
+        />
+        }
         user={user}
         conversations={conversations}
         activeId={activeId}
@@ -1136,6 +1395,14 @@ export default function ChatPage() {
         />
       )}
 
+      
+
+      <NotificationToast
+        notifications={notificationCenter.toasts}
+        onDismiss={notificationCenter.dismissToast}
+        onOpen={handleOpenNotification}
+      />
+
       <DashboardSettings />
 
       {error && (
@@ -1146,7 +1413,7 @@ export default function ChatPage() {
             onClick={() => setError("")}
             aria-label="Dismiss error"
           >
-            ×
+            ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â
           </button>
         </div>
       )}

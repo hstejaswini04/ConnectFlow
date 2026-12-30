@@ -1,5 +1,7 @@
+
 import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
+import MessageReaction from "../models/MessageReaction.js";
 
 import {
   requireMessagingPermission,
@@ -41,13 +43,66 @@ export const getVisibleMessageFilter = (
     },
   };
 
-  if (member.clearedAt) {
+  const cutoff = Math.max(
+    member.clearedAt
+      ? new Date(member.clearedAt).getTime()
+      : 0,
+    member.deletedAt
+      ? new Date(member.deletedAt).getTime()
+      : 0
+  );
+
+  if (cutoff > 0) {
     filter.createdAt = {
-      $gt: member.clearedAt,
+      $gt: new Date(cutoff),
     };
   }
 
   return filter;
+};
+
+// BATCH LOAD MESSAGE REACTIONS
+// Only call this with authorized, visible messages.
+
+const attachMessageReactions = async (messages) => {
+  const messageIds = messages
+    .filter((message) => !message.deletedAt)
+    .map((message) => message._id);
+
+  const reactionsByMessage = new Map();
+
+  if (messageIds.length > 0) {
+    const reactions = await MessageReaction.find({
+      messageId: {
+        $in: messageIds,
+      },
+    })
+      .select("messageId userId emoji -_id")
+      .lean();
+
+    for (const reaction of reactions) {
+      const messageId = String(reaction.messageId);
+
+      if (!reactionsByMessage.has(messageId)) {
+        reactionsByMessage.set(messageId, []);
+      }
+
+      reactionsByMessage.get(messageId).push({
+        userId: String(reaction.userId),
+        emoji: reaction.emoji,
+      });
+    }
+  }
+
+  return messages.map((message) => ({
+    ...message.toJSON(),
+
+    reactions: message.deletedAt
+      ? []
+      : reactionsByMessage.get(
+          String(message._id)
+        ) || [],
+  }));
 };
 
 // POPULATE MESSAGE
@@ -112,7 +167,10 @@ const existingMessageResult = async (
   });
 
   if (!visible) {
-    throw createError("Message is no longer available.", 409);
+    throw createError(
+      "Message is no longer available.",
+      409
+    );
   }
 
   return {
@@ -254,7 +312,10 @@ export const getMessageHistory = async (
     );
 
   const limit = Math.min(
-    Math.max(Number(options.limit) || 30, 1),
+    Math.max(
+      Math.floor(Number(options.limit) || 30),
+      1
+    ),
     100
   );
 
@@ -330,8 +391,13 @@ export const getMessageHistory = async (
       ? String(messages[messages.length - 1]._id)
       : null;
 
+  const messagesWithReactions =
+    await attachMessageReactions(
+      messages.reverse()
+    );
+
   return {
-    messages: messages.reverse(),
+    messages: messagesWithReactions,
     hasMore,
     nextCursor,
   };
@@ -391,7 +457,10 @@ export const editMessage = async (
     !content.trim() ||
     content.trim().length > 4000
   ) {
-    throw createError("Invalid message content.", 400);
+    throw createError(
+      "Invalid message content.",
+      400
+    );
   }
 
   const updated = await Message.findOneAndUpdate(
@@ -503,6 +572,22 @@ export const unsendMessage = async (
 
   if (!deletedMessage) {
     throw createError("Message not found.", 404);
+  }
+
+  // Remove reactions belonging to unsent messages.
+  // A cleanup failure must not undo a successful unsend.
+
+  if (deletedMessage.deletedAt) {
+    try {
+      await MessageReaction.deleteMany({
+        messageId: deletedMessage._id,
+      });
+    } catch (error) {
+      console.error(
+        "Reaction cleanup failed:",
+        error.name
+      );
+    }
   }
 
   return {

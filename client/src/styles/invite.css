@@ -1,0 +1,633 @@
+
+/* =========================================
+   CONNECTFLOW — INVITATION MODAL
+========================================= */
+
+.cf-invite-overlay {
+  --invite-bg: #faf8ff;
+  --invite-surface: #ffffff;
+  --invite-text: #392f48;
+  --invite-muted: #82768f;
+  --invite-border: #e6def0;
+
+  --invite-lavender: #e8dff8;
+  --invite-lavender-text: #624585;
+
+  --invite-mint: #ddf2e6;
+  --invite-mint-text: #35664e;
+
+  --invite-pink: #f8ddeb;
+  --invite-pink-text: #98516f;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+
+  background: rgba(35, 25, 50, 0.42);
+  backdrop-filter: blur(5px);
+
+  animation: cfInviteFadeIn 160ms ease;
+}
+
+.cf-invite-overlay *,
+.cf-invite-overlay *::before,
+.cf-invite-overlay *::after {
+  box-sizing: border-box;
+}
+
+/* MODAL */
+
+.cf-invite-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100dvh - 40px);
+
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  padding: 26px;
+
+  color: var(--invite-text);
+
+  background: var(--invite-bg);
+
+  border: 1px solid var(--invite-border);
+  border-radius: 26px;
+
+  box-shadow:
+    0 24px 70px rgba(47, 31, 70, 0.18),
+    0 4px 14px rgba(47, 31, 70, 0.08);
+
+  animation: cfInviteSlideIn 200ms ease;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--invite-border) transparent;
+}
+
+/* HEADER */
+
+.cf-invite-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.cf-invite-header h2 {
+  margin: 0;
+
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+
+  color: var(--invite-text);
+}
+
+.cf-invite-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 34px;
+  height: 34px;
+
+  padding: 0;
+
+  background: transparent;
+  color: var(--invite-muted);
+
+  border: none;
+  border-radius: 10px;
+
+  cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.cf-invite-close:hover {
+  background: var(--invite-lavender);
+  color: var(--invite-lavender-text);
+}
+
+/* HERO SECTION */
+
+.cf-invite-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  text-align: center;
+
+  margin-bottom: 25px;
+}
+
+.cf-invite-hero-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 76px;
+  height: 76px;
+
+  margin-bottom: 17px;
+
+  background: linear-gradient(
+    145deg,
+    var(--invite-lavender),
+    var(--invite-pink)
+  );
+
+  color: var(--invite-lavender-text);
+
+  border-radius: 25px;
+
+  box-shadow:
+    0 8px 22px rgba(121, 88, 170, 0.12);
+}
+
+.cf-invite-hero h3 {
+  margin: 0 0 9px;
+
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+
+  color: var(--invite-text);
+}
+
+.cf-invite-hero p {
+  max-width: 290px;
+  margin: 0;
+
+  color: var(--invite-muted);
+
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* INVITATION LINK */
+
+.cf-invite-link-box {
+  padding: 15px;
+
+  margin-bottom: 13px;
+
+  background: var(--invite-surface);
+
+  border: 1px solid var(--invite-border);
+  border-radius: 15px;
+}
+
+.cf-invite-link-box label {
+  display: flex;
+  align-items: center;
+
+  gap: 7px;
+  margin-bottom: 10px;
+
+  color: var(--invite-muted);
+
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cf-invite-link-box input {
+  display: block;
+
+  width: 100%;
+  min-width: 0;
+
+  padding: 10px;
+
+  color: var(--invite-lavender-text);
+  background: var(--invite-bg);
+
+  border: 1px solid var(--invite-border);
+  border-radius: 9px;
+
+  font-family: inherit;
+  font-size: 12px;
+
+  outline: none;
+}
+
+.cf-invite-link-box input:focus {
+  border-color: var(--invite-lavender-text);
+}
+
+.cf-invite-link-box input::selection {
+  background: var(--invite-lavender);
+  color: var(--invite-lavender-text);
+}
+
+/* BUTTONS */
+
+.cf-invite-primary,
+.cf-invite-share,
+.cf-invite-regenerate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 9px;
+
+  min-height: 46px;
+
+  padding: 12px 14px;
+
+  border: 1px solid transparent;
+  border-radius: 13px;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease;
+}
+
+.cf-invite-primary {
+  width: 100%;
+
+  min-height: 49px;
+
+  background: var(--invite-lavender);
+  color: var(--invite-lavender-text);
+}
+
+.cf-invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+
+  gap: 10px;
+
+  margin-top: 11px;
+}
+
+.cf-invite-share {
+  background: var(--invite-mint);
+  color: var(--invite-mint-text);
+}
+
+.cf-invite-regenerate {
+  background: var(--invite-pink);
+  color: var(--invite-pink-text);
+}
+
+@media (hover: hover) {
+  .cf-invite-primary:hover:not(:disabled),
+  .cf-invite-share:hover:not(:disabled),
+  .cf-invite-regenerate:hover:not(:disabled) {
+    transform: translateY(-2px);
+
+    box-shadow:
+      0 5px 14px rgba(70, 48, 90, 0.1);
+  }
+}
+
+.cf-invite-primary:active:not(:disabled),
+.cf-invite-share:active:not(:disabled),
+.cf-invite-regenerate:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.cf-invite-modal button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cf-invite-modal button:focus-visible {
+  outline: 2px solid var(--invite-lavender-text);
+  outline-offset: 3px;
+}
+
+/* EXPIRATION */
+
+.cf-invite-expiry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 7px;
+
+  margin: 16px 0;
+
+  font-size: 12px;
+
+  color: var(--invite-muted);
+}
+
+/* EMPTY STATE */
+
+.cf-invite-empty {
+  display: flex;
+  flex-direction: column;
+
+  gap: 15px;
+}
+
+.cf-invite-empty p {
+  margin: 0;
+
+  padding: 14px;
+
+  background: var(--invite-surface);
+
+  border: 1px solid var(--invite-border);
+  border-radius: 13px;
+
+  color: var(--invite-muted);
+
+  font-size: 13px;
+  line-height: 1.7;
+
+  text-align: center;
+}
+
+/* REVOKE BUTTON */
+
+.cf-invite-revoke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 7px;
+
+  width: 100%;
+
+  margin-top: 14px;
+  padding: 9px;
+
+  background: transparent;
+
+  color: var(--invite-pink-text);
+
+  border: none;
+  border-radius: 9px;
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+
+  cursor: pointer;
+
+  transition: background 150ms ease;
+}
+
+.cf-invite-revoke:hover:not(:disabled) {
+  background: var(--invite-pink);
+}
+
+/* LOADING STATE */
+
+.cf-invite-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  min-height: 130px;
+
+  gap: 12px;
+
+  color: var(--invite-muted);
+
+  font-size: 13px;
+}
+
+.cf-invite-spinner {
+  flex-shrink: 0;
+
+  animation: cfInviteSpin 900ms linear infinite;
+}
+
+/* FEEDBACK MESSAGES */
+
+.cf-invite-error,
+.cf-invite-notice {
+  padding: 12px 14px;
+
+  margin-top: 14px;
+
+  border-radius: 12px;
+
+  font-size: 12px;
+  line-height: 1.6;
+
+  overflow-wrap: anywhere;
+}
+
+.cf-invite-error {
+  background: #fce7e9;
+  color: #9d394b;
+
+  border: 1px solid #f4cdd4;
+}
+
+.cf-invite-notice {
+  display: flex;
+  align-items: center;
+
+  gap: 8px;
+
+  background: var(--invite-mint);
+  color: var(--invite-mint-text);
+}
+
+.cf-invite-notice svg {
+  flex-shrink: 0;
+}
+
+/* PRIVACY FOOTER */
+
+.cf-invite-security {
+  display: flex;
+  align-items: flex-start;
+
+  gap: 10px;
+
+  margin-top: 22px;
+  padding: 14px;
+
+  background: var(--invite-surface);
+
+  border: 1px solid var(--invite-border);
+  border-radius: 13px;
+
+  color: var(--invite-muted);
+}
+
+.cf-invite-security svg {
+  flex-shrink: 0;
+
+  margin-top: 2px;
+
+  color: var(--invite-mint-text);
+}
+
+.cf-invite-security p {
+  margin: 0;
+
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* =========================================
+   DARK MODE
+========================================= */
+
+[data-theme="dark"] .cf-invite-overlay {
+  --invite-bg: #211d2b;
+  --invite-surface: #2a2535;
+  --invite-text: #f2ebfa;
+  --invite-muted: #b8adc8;
+  --invite-border: #40364e;
+
+  --invite-lavender: #39304d;
+  --invite-lavender-text: #e1d0fa;
+
+  --invite-mint: #243f35;
+  --invite-mint-text: #bde8d0;
+
+  --invite-pink: #492f43;
+  --invite-pink-text: #f3c3dc;
+
+  background: rgba(10, 8, 17, 0.65);
+}
+
+[data-theme="dark"] .cf-invite-error {
+  background: #482b35;
+  color: #f8bdc8;
+
+  border-color: #603845;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 480px) {
+  .cf-invite-overlay {
+    padding: 14px;
+  }
+
+  .cf-invite-modal {
+    max-height: calc(100dvh - 28px);
+
+    padding: 21px;
+
+    border-radius: 22px;
+  }
+
+  .cf-invite-header {
+    margin-bottom: 20px;
+  }
+
+  .cf-invite-header h2 {
+    font-size: 18px;
+  }
+
+  .cf-invite-hero-icon {
+    width: 65px;
+    height: 65px;
+
+    border-radius: 21px;
+  }
+
+  .cf-invite-hero h3 {
+    font-size: 17px;
+  }
+
+  .cf-invite-hero p {
+    font-size: 12px;
+  }
+
+  .cf-invite-primary,
+  .cf-invite-share,
+  .cf-invite-regenerate {
+    min-height: 46px;
+
+    padding: 11px;
+
+    font-size: 12px;
+  }
+
+  .cf-invite-link-box input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 340px) {
+  .cf-invite-modal {
+    padding: 17px;
+  }
+
+  .cf-invite-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================
+   ANIMATIONS
+========================================= */
+
+@keyframes cfInviteFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cfInviteSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cfInviteSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-invite-overlay,
+  .cf-invite-modal,
+  .cf-invite-spinner {
+    animation: none;
+  }
+
+  .cf-invite-modal button {
+    transition: none;
+  }
+
+  .cf-invite-modal button:hover,
+  .cf-invite-modal button:active {
+    transform: none;
+  }
+}

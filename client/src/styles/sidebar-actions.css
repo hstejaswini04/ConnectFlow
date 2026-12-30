@@ -1,0 +1,220 @@
+
+/* ========================================
+   CONNECTFLOW 2.0 — SIDEBAR QUICK ACTIONS
+======================================== */
+
+.chat-sidebar {
+  --cf-action-lavender: #e8dff8;
+  --cf-action-lavender-text: #624585;
+  --cf-action-mint: #ddf2e6;
+  --cf-action-mint-text: #35664e;
+  --cf-action-border: rgba(125, 98, 165, 0.15);
+}
+
+/* QUICK ACTIONS */
+
+.cf-sidebar-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 18px;
+  margin: 4px 0 18px;
+  flex-shrink: 0;
+}
+
+.cf-quick-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-width: 0;
+  min-height: 46px;
+  padding: 12px 8px;
+
+  border: 1px solid var(--cf-action-border);
+  border-radius: 13px;
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+
+  cursor: pointer;
+
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.cf-quick-action svg {
+  flex-shrink: 0;
+}
+
+.cf-quick-action span {
+  white-space: nowrap;
+}
+
+.cf-add-people {
+  background: var(--cf-action-lavender);
+  color: var(--cf-action-lavender-text);
+}
+
+.cf-new-group {
+  background: var(--cf-action-mint);
+  color: var(--cf-action-mint-text);
+}
+
+@media (hover: hover) {
+  .cf-quick-action:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 14px rgba(80, 58, 110, 0.12);
+  }
+}
+
+.cf-quick-action:active {
+  transform: scale(0.97);
+}
+
+.cf-quick-action:focus-visible {
+  outline: 2px solid var(--accent, #9b7bc4);
+  outline-offset: 3px;
+}
+
+/* SIDEBAR ALIGNMENT */
+
+.chat-sidebar .sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chat-sidebar .sidebar-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.chat-sidebar .chat-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-sidebar .chat-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* UNREAD COUNT */
+
+.cf-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+
+  border-radius: 20px;
+
+  background: var(--cf-action-lavender);
+  color: var(--cf-action-lavender-text);
+
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* REFRESH BUTTON */
+
+.chat-sidebar .icon-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.cf-refreshing {
+  animation: cf-sidebar-spin 900ms linear infinite;
+}
+
+@keyframes cf-sidebar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* DARK MODE */
+
+[data-theme="dark"] .chat-sidebar {
+  --cf-action-lavender: #39304d;
+  --cf-action-lavender-text: #e1d0fa;
+
+  --cf-action-mint: #243f35;
+  --cf-action-mint-text: #bde8d0;
+
+  --cf-action-border: rgba(220, 204, 245, 0.12);
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 700px) {
+  .cf-sidebar-quick-actions {
+    padding: 0 16px;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .cf-quick-action {
+    min-height: 48px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 350px) {
+  .cf-sidebar-quick-actions {
+    padding: 0 12px;
+    gap: 7px;
+  }
+
+  .cf-quick-action {
+    font-size: 11px;
+    gap: 5px;
+  }
+
+  .cf-quick-action svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .chat-sidebar .chat-filters {
+    gap: 3px;
+  }
+
+  .chat-sidebar .chat-filters button {
+    font-size: 11px;
+  }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-quick-action {
+    transition: none;
+  }
+
+  .cf-quick-action:hover,
+  .cf-quick-action:active {
+    transform: none;
+  }
+
+  .cf-refreshing {
+    animation: none;
+  }
+}

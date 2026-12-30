@@ -1,0 +1,109 @@
+
+/* SIDEBAR HEADER */
+
+.sidebar-brand.cf-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  position: relative;
+  z-index: 30;
+
+  overflow: visible;
+}
+
+.cf-sidebar-brand .brand-icon {
+  flex-shrink: 0;
+}
+
+.cf-brand-name {
+  flex: 1;
+  min-width: 0;
+
+  white-space: nowrap;
+
+  font-size: clamp(17px, 1.5vw, 24px);
+  letter-spacing: -0.7px;
+}
+
+/* NOTIFICATION BELL */
+
+.cf-sidebar-notifications {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  margin-left: auto;
+
+  flex-shrink: 0;
+}
+
+.cf-sidebar-notifications .cf-bell-button {
+  width: 39px;
+  height: 39px;
+
+  border-radius: 12px;
+
+  transition:
+    background 180ms ease,
+    transform 180ms ease;
+}
+
+.cf-sidebar-notifications .cf-bell-button:hover {
+  transform: translateY(-1px);
+}
+
+/* NOTIFICATION DROPDOWN */
+
+.cf-sidebar-notifications .cf-notification-panel {
+  position: fixed;
+
+  top: 82px;
+  left: 12px;
+  right: auto;
+  bottom: auto;
+
+  width: min(340px, calc(100vw - 24px));
+
+  z-index: 1500;
+}
+
+/* UNREAD COUNTER */
+
+.cf-sidebar-notifications .cf-bell-count {
+  background: #d45b91;
+  color: #ffffff;
+
+  box-shadow: 0 2px 8px rgba(212, 91, 145, 0.25);
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .cf-brand-name {
+    font-size: 22px;
+  }
+
+  .cf-sidebar-notifications .cf-bell-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .cf-sidebar-notifications .cf-notification-panel {
+    top: 76px;
+    left: 12px;
+    right: 12px;
+
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-sidebar-notifications .cf-bell-button {
+    transition: none;
+  }
+
+  .cf-sidebar-notifications .cf-bell-button:hover {
+    transform: none;
+  }
+}

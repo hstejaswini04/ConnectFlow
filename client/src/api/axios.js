@@ -1,8 +1,10 @@
+
 import axios from "axios";
 
 let accessToken = null;
 let refreshPromise = null;
 let sessionVersion = 0;
+let tokenVersion = 0;
 
 const REQUEST_TIMEOUT = 20000;
 const REFRESH_TIMEOUT = 30000;
@@ -28,14 +30,23 @@ const api = axios.create({
   },
 });
 
-// ACCESS TOKEN MANAGEMENT
+// SESSION MANAGEMENT
 
 export const setAccessToken = (token) => {
   sessionVersion += 1;
+  tokenVersion += 1;
   accessToken = token || null;
 };
 
 export const getAccessToken = () => accessToken;
+
+// Renew the access token without changing
+// the current session identity.
+
+const updateAccessToken = (token) => {
+  accessToken = token;
+  tokenVersion += 1;
+};
 
 // AUTHENTICATION ROUTE CHECK
 
@@ -47,7 +58,7 @@ const isExcludedRoute = (url = "") =>
       url.startsWith(`${route}?`)
   );
 
-// DEFINITIVE SESSION EXPIRATION
+// ERROR CLASSIFICATION
 
 const isSessionExpired = (error) => {
   const status = error.response?.status;
@@ -55,11 +66,7 @@ const isSessionExpired = (error) => {
   return status === 401 || status === 403;
 };
 
-// NETWORK ERROR CLASSIFICATION
-
-export const isTemporaryNetworkError = (
-  error
-) => {
+export const isTemporaryNetworkError = (error) => {
   if (axios.isCancel(error)) {
     return false;
   }
@@ -72,29 +79,28 @@ export const isTemporaryNetworkError = (
     error.code === "ERR_NETWORK" ||
     status === 408 ||
     status === 429 ||
-    status === 502 ||
-    status === 503 ||
-    status === 504
+    (status >= 500 && status <= 599)
   );
 };
 
 // REFRESH ACCESS TOKEN
 
 export const refreshAccessToken = async () => {
+  // Share one refresh request between
+  // simultaneous requests.
+
   if (refreshPromise) {
     return refreshPromise;
   }
 
   const refreshVersion = sessionVersion;
 
-  refreshPromise = api
-    .post("/auth/refresh", null, {
+  const pending = api
+    .post("/auth/refresh", {}, {
       timeout: REFRESH_TIMEOUT,
     })
-    .then((response) => {
-      const data = response.data;
-
-      // Prevent an outdated refresh response
+    .then(({ data }) => {
+      // Prevent outdated refresh responses
       // from restoring a changed session.
 
       if (sessionVersion !== refreshVersion) {
@@ -105,14 +111,15 @@ export const refreshAccessToken = async () => {
 
       if (
         typeof data?.accessToken !== "string" ||
-        !data.accessToken
+        !data.accessToken ||
+        !data.user
       ) {
         throw new Error(
           "Invalid authentication response."
         );
       }
 
-      setAccessToken(data.accessToken);
+      updateAccessToken(data.accessToken);
 
       window.dispatchEvent(
         new CustomEvent("auth:refreshed", {
@@ -129,8 +136,8 @@ export const refreshAccessToken = async () => {
         throw error;
       }
 
-      // Expire only a definitively rejected
-      // authentication session.
+      // Expire only rejected authentication
+      // sessions, not temporary network failures.
 
       if (isSessionExpired(error)) {
         setAccessToken(null);
@@ -138,19 +145,14 @@ export const refreshAccessToken = async () => {
         window.dispatchEvent(
           new Event("auth:expired")
         );
-      } else if (
-        isTemporaryNetworkError(error)
-      ) {
-        // Preserve the session during
-        // temporary connectivity failures.
-
+      } else if (isTemporaryNetworkError(error)) {
         window.dispatchEvent(
           new CustomEvent(
             "auth:connection-error",
             {
               detail: {
                 message:
-                  "Unable to reach the server. Please try again.",
+                  "Connection interrupted. Reconnecting...",
               },
             }
           )
@@ -160,15 +162,31 @@ export const refreshAccessToken = async () => {
       throw error;
     })
     .finally(() => {
-      refreshPromise = null;
+      if (refreshPromise === pending) {
+        refreshPromise = null;
+      }
     });
 
-  return refreshPromise;
+  refreshPromise = pending;
+
+  return pending;
 };
 
 // REQUEST INTERCEPTOR
 
 api.interceptors.request.use((config) => {
+  // Prevent requests from being replayed
+  // under a different authenticated session.
+
+  if (
+    config._retry &&
+    config._sessionVersion !== sessionVersion
+  ) {
+    throw new axios.CanceledError(
+      "Authentication session changed."
+    );
+  }
+
   if (accessToken) {
     config.headers.Authorization =
       `Bearer ${accessToken}`;
@@ -177,6 +195,7 @@ api.interceptors.request.use((config) => {
   }
 
   config._sessionVersion = sessionVersion;
+  config._tokenVersion = tokenVersion;
 
   return config;
 });
@@ -196,50 +215,55 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const isExcluded = isExcludedRoute(
-      originalRequest.url
-    );
+    // Do not refresh tokens for authentication
+    // endpoints or requests already retried.
 
     if (
       error.response?.status !== 401 ||
       originalRequest._retry ||
-      isExcluded
+      isExcludedRoute(originalRequest.url)
     ) {
       return Promise.reject(error);
+    }
+
+    const requestSession =
+      originalRequest._sessionVersion;
+
+    if (requestSession !== sessionVersion) {
+      return Promise.reject(
+        new axios.CanceledError(
+          "Authentication session changed."
+        )
+      );
     }
 
     originalRequest._retry = true;
 
     try {
-      // Never replay a request belonging
-      // to a different authentication session.
-
-      if (
-        originalRequest._sessionVersion !==
-        sessionVersion
-      ) {
-        return Promise.reject(
-          new axios.CanceledError(
-            "Authentication session changed."
-          )
-        );
-      }
-
-      const data = await refreshAccessToken();
+      // Another request may already have
+      // successfully renewed the token.
 
       if (
         !accessToken ||
-        accessToken !== data.accessToken
+        originalRequest._tokenVersion === tokenVersion
       ) {
-        return Promise.reject(
-          new axios.CanceledError(
-            "Authentication session changed."
-          )
+        await refreshAccessToken();
+      }
+
+      // Confirm the original session is
+      // still active before retrying.
+
+      if (
+        requestSession !== sessionVersion ||
+        !accessToken
+      ) {
+        throw new axios.CanceledError(
+          "Authentication session changed."
         );
       }
 
       originalRequest.headers.Authorization =
-        `Bearer ${data.accessToken}`;
+        `Bearer ${accessToken}`;
 
       return api(originalRequest);
     } catch (refreshError) {

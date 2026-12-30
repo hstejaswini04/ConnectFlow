@@ -1,0 +1,91 @@
+
+.cf-message-reactions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: 5px;
+  margin-top: 5px;
+  min-width: 0;
+}
+
+.cf-reaction-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.cf-add-reaction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 28px;
+  height: 28px;
+  padding: 0;
+
+  border: 1px solid transparent;
+  border-radius: 50%;
+
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+
+  cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    opacity 150ms ease;
+}
+
+.cf-add-reaction:hover,
+.cf-add-reaction[aria-expanded="true"] {
+  background: #e8dff8;
+  color: #7656a1;
+  opacity: 1;
+}
+
+.cf-add-reaction:disabled {
+  cursor: wait;
+  opacity: 0.4;
+}
+
+.cf-add-reaction:focus-visible {
+  outline: 2px solid #9674c5;
+  outline-offset: 2px;
+}
+
+.cf-message-reactions .cf-reaction-badges {
+  margin-top: 0;
+}
+
+.message-row.own .cf-reaction-picker,
+.message-row.own .cf-reaction-details {
+  left: auto;
+  right: 0;
+}
+
+.cf-reaction-inline-error {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: #c84e68;
+}
+
+[data-theme="dark"] .cf-add-reaction:hover,
+[data-theme="dark"]
+.cf-add-reaction[aria-expanded="true"] {
+  background: #39304d;
+  color: #d8c4f4;
+}
+
+@media (max-width: 600px) {
+  .cf-add-reaction {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-add-reaction {
+    transition: none;
+  }
+}

@@ -1,9 +1,10 @@
+﻿
 import { useState } from "react";
 
 import {
   MessagesSquare,
   Search,
-  SquarePen,
+  UserPlus,
   UsersRound,
   LogOut,
   MessageCircle,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 
 import Avatar from "./Avatar";
-
+import InviteModal from "./InviteModal.jsx";
 import ProfileSettingsButton from "./ProfileSettingsButton.jsx";
 
 import {
@@ -20,6 +21,9 @@ import {
   getId,
   formatTime,
 } from "../services/chat.service";
+
+import "../styles/sidebar-actions.css";
+import "../styles/invite-sidebar.css";
 
 export default function ChatSidebar({
   user,
@@ -32,16 +36,24 @@ export default function ChatSidebar({
   onRefresh,
   onlineUsers = [],
   loading,
+  notificationBell,
 }) {
+  const [showInvite, setShowInvite] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+
+  const unreadCount = conversations.reduce(
+    (total, chat) =>
+      total + (Number(chat.unreadCount) || 0),
+    0
+  );
 
   const filtered = conversations.filter((chat) => {
     const name = getChatName(chat, user.id);
 
     const matchesQuery = name
       .toLowerCase()
-      .includes(query.toLowerCase());
+      .includes(query.trim().toLowerCase());
 
     const matchesFilter =
       filter === "all" ||
@@ -53,14 +65,18 @@ export default function ChatSidebar({
 
   return (
     <aside className="chat-sidebar">
-      <div className="sidebar-brand">
+      <div className="sidebar-brand cf-sidebar-brand">
         <div className="brand-icon">
           <MessagesSquare size={24} />
         </div>
 
-        <span>
+        <span className="cf-brand-name">
           Connect<span className="accent">Flow</span>
         </span>
+
+        <div className="cf-sidebar-notifications">
+          {notificationBell}
+        </div>
       </div>
 
       <div className="sidebar-heading">
@@ -73,33 +89,48 @@ export default function ChatSidebar({
           <button
             type="button"
             className="icon-button"
-            title="New message"
-            aria-label="New message"
-            onClick={onNewChat}
-          >
-            <SquarePen size={19} />
-          </button>
-
-          <button
-            type="button"
-            className="icon-button"
-            title="Create group"
-            aria-label="Create group"
-            onClick={onNewGroup}
-          >
-            <UsersRound size={19} />
-          </button>
-
-          <button
-            type="button"
-            className="icon-button"
             title="Refresh conversations"
             aria-label="Refresh conversations"
             onClick={onRefresh}
+            disabled={loading}
           >
-            <RefreshCw size={17} />
+            <RefreshCw
+              size={18}
+              className={loading ? "cf-refreshing" : ""}
+            />
           </button>
         </div>
+      </div>
+
+      <div className="cf-sidebar-quick-actions">
+        <button
+          type="button"
+          className="cf-quick-action cf-add-people"
+          onClick={onNewChat}
+        >
+          <UserPlus size={19} />
+          <span>Add People</span>
+        </button>
+
+        <button
+          type="button"
+          className="cf-quick-action cf-new-group"
+          onClick={onNewGroup}
+        >
+          <UsersRound size={19} />
+          <span>New Group</span>
+        </button>
+
+        <button
+          type="button"
+          className="cf-quick-action cf-invite-friends"
+          onClick={() => setShowInvite(true)}
+          aria-haspopup="dialog"
+          aria-expanded={showInvite}
+        >
+          <UsersRound size={17} />
+          <span>Invite Friends</span>
+        </button>
       </div>
 
       <div className="chat-search">
@@ -121,15 +152,27 @@ export default function ChatSidebar({
             type="button"
             key={item}
             className={filter === item ? "active" : ""}
+            aria-pressed={filter === item}
             onClick={() => setFilter(item)}
           >
-            {item[0].toUpperCase() + item.slice(1)}
+            {item === "all"
+              ? "All chats"
+              : item[0].toUpperCase() + item.slice(1)}
+
+            {item === "unread" && unreadCount > 0 && (
+              <span className="cf-filter-count">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      <div className="conversation-list">
-        {loading && (
+      <div
+        className="conversation-list"
+        aria-busy={Boolean(loading)}
+      >
+        {loading && conversations.length === 0 && (
           <p className="list-status">
             Loading conversations...
           </p>
@@ -144,7 +187,7 @@ export default function ChatSidebar({
             <p>
               {query || filter !== "all"
                 ? "Try changing your search."
-                : "Start a conversation with someone."}
+                : "Connect with someone to start chatting."}
             </p>
 
             {!query && filter === "all" && (
@@ -153,7 +196,7 @@ export default function ChatSidebar({
                 className="text-button"
                 onClick={onNewChat}
               >
-                Start chatting
+                Add People
               </button>
             )}
           </div>
@@ -167,10 +210,11 @@ export default function ChatSidebar({
             <button
               type="button"
               key={chat._id}
-              className={
-                `conversation-item ${
-                  activeId === chat._id ? "selected" : ""
-                }`
+              className={`conversation-item ${
+                activeId === chat._id ? "selected" : ""
+              }`}
+              aria-current={
+                activeId === chat._id ? "true" : undefined
               }
               onClick={() => onSelect(chat._id)}
             >
@@ -217,13 +261,8 @@ export default function ChatSidebar({
         })}
       </div>
 
-      {/* SIDEBAR PROFILE */}
-
       <div className="sidebar-profile">
-        <Avatar
-          user={user}
-          size={44}
-        />
+        <Avatar user={user} size={44} />
 
         <div className="profile-info">
           <strong title={user.name}>
@@ -249,6 +288,14 @@ export default function ChatSidebar({
           </button>
         </div>
       </div>
+
+      {showInvite && (
+        <InviteModal
+          key={user.id || user._id}
+          user={user}
+          onClose={() => setShowInvite(false)}
+        />
+      )}
     </aside>
   );
 }

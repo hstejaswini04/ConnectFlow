@@ -28,6 +28,8 @@ import {
 import EmojiPicker, { Theme } from "emoji-picker-react";
 
 import Avatar from "./Avatar";
+import MessageReactionControls from "./MessageReactionControls";
+import SwipeableMessage from "./SwipeableMessage";
 
 import {
   getChatName,
@@ -765,6 +767,10 @@ export default function ChatWindow({
                   </div>
                 )}
 
+                <SwipeableMessage
+                  disabled={!connected || deleted || sending || actionBusy}
+                  onReply={() => startReply(message)}
+                >
                 <div
                   className={
                     `message-row ${
@@ -922,6 +928,15 @@ export default function ChatWindow({
                         : message.content}
                     </p>
 
+                    {!deleted && (
+                      <MessageReactionControls
+                        message={message}
+                        userId={user.id}
+                        members={conversation.members}
+                        disabled={!connected || sending || actionBusy}
+                      />
+                    )}
+
                     <div className="message-meta">
                       {message.editedAt && !deleted && (
                         <span className="cf-edited-label">
@@ -958,6 +973,7 @@ export default function ChatWindow({
                     </div>
                   </div>
                 </div>
+                </SwipeableMessage>
               </div>
             );
           })

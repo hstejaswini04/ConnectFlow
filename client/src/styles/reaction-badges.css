@@ -1,0 +1,193 @@
+
+.cf-reaction-badges {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.cf-reaction-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 5px;
+  padding: 4px 8px;
+
+  min-height: 26px;
+
+  background: #ffffff;
+  border: 1px solid #e8dff8;
+  border-radius: 20px;
+
+  font-size: 14px;
+  cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    transform 150ms ease;
+}
+
+.cf-reaction-badge:hover {
+  background: #f1eafa;
+  transform: translateY(-1px);
+}
+
+.cf-reaction-badge.is-mine {
+  background: #e8dff8;
+  border-color: #cdb9eb;
+}
+
+.cf-reaction-count {
+  color: #7656a1;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* PARTICIPANT DETAILS */
+
+.cf-reaction-details {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+
+  z-index: 110;
+
+  width: 240px;
+  max-width: calc(100vw - 32px);
+
+  padding: 12px;
+
+  background: #ffffff;
+  border: 1px solid #e8dff8;
+  border-radius: 16px;
+
+  box-shadow: 0 8px 28px rgba(62, 43, 91, 0.16);
+}
+
+.cf-reaction-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding-bottom: 10px;
+  margin-bottom: 5px;
+
+  border-bottom: 1px solid #eee8f5;
+
+  font-size: 13px;
+  font-weight: 600;
+  color: #514166;
+}
+
+.cf-reaction-details-header button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 4px;
+  border: none;
+  border-radius: 6px;
+
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cf-reaction-users {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.cf-reaction-user {
+  display: flex;
+  align-items: center;
+
+  gap: 9px;
+  padding: 7px 0;
+
+  font-size: 13px;
+  color: #514166;
+}
+
+.cf-reaction-user-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 30px;
+  height: 30px;
+
+  background: #e8dff8;
+  color: #7656a1;
+  border-radius: 50%;
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cf-reaction-user-emoji {
+  margin-left: auto;
+  font-size: 17px;
+}
+
+/* DARK MODE */
+
+[data-theme="dark"] .cf-reaction-badge {
+  background: #263244;
+  border-color: #414b60;
+}
+
+[data-theme="dark"] .cf-reaction-badge:hover {
+  background: #39304d;
+}
+
+[data-theme="dark"] .cf-reaction-badge.is-mine {
+  background: #624585;
+  border-color: #9674c5;
+}
+
+[data-theme="dark"] .cf-reaction-count {
+  color: #e8dff8;
+}
+
+[data-theme="dark"] .cf-reaction-details {
+  background: #263244;
+  border-color: #414b60;
+}
+
+[data-theme="dark"] .cf-reaction-details-header {
+  border-color: #414b60;
+  color: #e8dff8;
+}
+
+[data-theme="dark"] .cf-reaction-user {
+  color: #e8dff8;
+}
+
+[data-theme="dark"] .cf-reaction-user-avatar {
+  background: #39304d;
+  color: #d8c4f4;
+}
+
+.cf-reaction-badge:focus-visible,
+.cf-reaction-details button:focus-visible {
+  outline: 2px solid #9674c5;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-reaction-badge {
+    transition: none;
+  }
+
+  .cf-reaction-badge:hover {
+    transform: none;
+  }
+}
