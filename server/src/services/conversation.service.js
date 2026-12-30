@@ -19,6 +19,12 @@ const createError = (message, statusCode) => {
   return error;
 };
 
+const MEMBER_FIELDS =
+  "name username avatar bio lastSeen";
+
+const SENDER_FIELDS =
+  "name username avatar";
+
 // GET CURRENT MEMBER
 
 const getMember = (conversation, userId) =>
@@ -58,13 +64,13 @@ export const populateConversation = async (
   await conversation.populate([
     {
       path: "members.userId",
-      select: "name username avatar bio lastSeen",
+      select: MEMBER_FIELDS,
     },
     {
       path: "lastMessage",
       populate: {
         path: "senderId",
-        select: "name username avatar",
+        select: SENDER_FIELDS,
       },
     },
   ]);
@@ -91,7 +97,7 @@ export const getLastVisibleMessage = async (
     .select("-replyTo")
     .populate({
       path: "senderId",
-      select: "name username avatar",
+      select: SENDER_FIELDS,
     });
 };
 
@@ -172,11 +178,31 @@ export const isConversationHidden = (
   );
 };
 
+// CREATE REQUEST-SCOPED PERMISSION CONTEXT
+
+export const createConversationContext = async (
+  userId
+) => {
+  const currentUserId = String(userId);
+
+  const connectedUserIds =
+    await getConnectedUserIds(currentUserId);
+
+  return {
+    userId: currentUserId,
+
+    connectedIds: new Set(
+      connectedUserIds.map(String)
+    ),
+  };
+};
+
 // FORMAT CONVERSATION FOR CURRENT USER
 
 export const formatConversation = async (
   conversation,
-  userId
+  userId,
+  context = null
 ) => {
   const currentUserId = String(userId);
 
@@ -192,10 +218,17 @@ export const formatConversation = async (
     );
   }
 
+  // Reuse permissions only within the
+  // same authorized request.
+
+  const validContext =
+    context?.userId === currentUserId &&
+    context.connectedIds instanceof Set;
+
   const [
     unreadCount,
     lastVisibleMessage,
-    connectedUserIds,
+    permissionContext,
   ] = await Promise.all([
     getUnreadCount(
       conversation,
@@ -207,9 +240,11 @@ export const formatConversation = async (
       currentUserId
     ),
 
-    getConnectedUserIds(
-      currentUserId
-    ),
+    validContext
+      ? Promise.resolve(context)
+      : createConversationContext(
+          currentUserId
+        ),
   ]);
 
   const hidden = isConversationHidden(
@@ -218,19 +253,22 @@ export const formatConversation = async (
     lastVisibleMessage
   );
 
-  const connectedIds = new Set(
-    connectedUserIds.map(String)
-  );
+  const connectedIds =
+    permissionContext.connectedIds;
 
-  await conversation.populate({
-    path: "members.userId",
-    select: "name username avatar bio lastSeen",
-  });
+  // Skip redundant population when
+  // member profiles were batch-loaded.
+
+  if (!conversation.populated("members.userId")) {
+    await conversation.populate({
+      path: "members.userId",
+      select: MEMBER_FIELDS,
+    });
+  }
 
   const formatted = conversation.toJSON();
 
-  // Never expose another user's hidden
-  // or cleared messages in chat previews.
+  // Preserve per-user message visibility.
 
   formatted.lastMessage =
     lastVisibleMessage
@@ -242,6 +280,8 @@ export const formatConversation = async (
     member.clearedAt ||
     conversation.createdAt;
 
+  // Preserve private profile permissions.
+
   formatted.members = formatted.members.map(
     (member) => {
       if (!member.userId) return member;
@@ -250,9 +290,7 @@ export const formatConversation = async (
         ...member.userId,
       };
 
-      const memberId = String(
-        profile._id
-      );
+      const memberId = String(profile._id);
 
       const canViewPrivateDetails =
         memberId === currentUserId ||
@@ -295,6 +333,78 @@ export const formatConversation = async (
     canSendMessages,
     hidden,
   };
+};
+
+// FORMAT MULTIPLE CONVERSATIONS
+
+export const formatConversations = async (
+  conversations,
+  userId
+) => {
+  if (!conversations.length) {
+    return [];
+  }
+
+  const currentUserId = String(userId);
+
+  // Verify membership before loading profiles.
+
+  for (const conversation of conversations) {
+    if (!getMember(conversation, currentUserId)) {
+      throw createError(
+        "Conversation not found.",
+        404
+      );
+    }
+  }
+
+  // Retrieve connection permissions once
+  // for the entire list request.
+
+  const context =
+    await createConversationContext(
+      currentUserId
+    );
+
+  const formatted = [];
+  const batchSize = 10;
+
+  for (
+    let index = 0;
+    index < conversations.length;
+    index += batchSize
+  ) {
+    const batch = conversations.slice(
+      index,
+      index + batchSize
+    );
+
+    // Populate member profiles in batches
+    // instead of querying each chat separately.
+
+    await Conversation.populate(batch, {
+      path: "members.userId",
+      select: MEMBER_FIELDS,
+    });
+
+    const results = await Promise.all(
+      batch.map((conversation) =>
+        formatConversation(
+          conversation,
+          currentUserId,
+          context
+        )
+      )
+    );
+
+    formatted.push(
+      ...results.filter(
+        (conversation) => !conversation.hidden
+      )
+    );
+  }
+
+  return formatted;
 };
 
 // CLEAR CHAT FOR CURRENT USER

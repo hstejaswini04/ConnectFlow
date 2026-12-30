@@ -4,6 +4,7 @@ import {
   findMemberConversation,
   generatePrivateKey,
   formatConversation,
+  formatConversations,
   reopenConversation,
 } from "../services/conversation.service.js";
 
@@ -155,6 +156,7 @@ export const createGroupConversation = async (
 };
 
 // GET ALL AUTHORIZED CONVERSATIONS
+// OPTIMIZED REQUEST-SCOPED FORMATTING
 
 export const getConversations = async (
   req,
@@ -164,6 +166,9 @@ export const getConversations = async (
   try {
     const currentUserId = String(req.user._id);
 
+    // Retrieve only conversations belonging
+    // to the authenticated user.
+
     const conversations = await Conversation.find({
       "members.userId": currentUserId,
     }).sort({
@@ -171,38 +176,26 @@ export const getConversations = async (
       _id: -1,
     });
 
-    const formatted = [];
+    // Avoid unnecessary database queries
+    // when the user has no conversations.
 
-    // Process in batches to avoid excessive
-    // simultaneous database requests.
-
-    const batchSize = 10;
-
-    for (
-      let index = 0;
-      index < conversations.length;
-      index += batchSize
-    ) {
-      const batch = conversations.slice(
-        index,
-        index + batchSize
-      );
-
-      const results = await Promise.all(
-        batch.map((conversation) =>
-          formatConversation(
-            conversation,
-            currentUserId
-          )
-        )
-      );
-
-      formatted.push(
-        ...results.filter(
-          (conversation) => !conversation.hidden
-        )
-      );
+    if (!conversations.length) {
+      return res.json({
+        success: true,
+        conversations: [],
+      });
     }
+
+    // Reuse connection permissions and
+    // batch-load member profiles.
+
+    const formatted = await formatConversations(
+      conversations,
+      currentUserId
+    );
+
+    // Sort using the latest message visible
+    // to the authenticated user.
 
     formatted.sort((first, second) => {
       const difference =

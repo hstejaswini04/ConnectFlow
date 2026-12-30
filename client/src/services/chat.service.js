@@ -1,38 +1,67 @@
 import api from "../api/axios";
 
+// HISTORY CONFIGURATION
+
+export const DEFAULT_HISTORY_LIMIT = 30;
+export const MAX_HISTORY_LIMIT = 100;
+
 // GET CONVERSATIONS
 
-export const getConversations = async () => {
-  const { data } = await api.get("/conversations");
+export const getConversations = async (
+  { signal } = {}
+) => {
+  const { data } = await api.get(
+    "/conversations",
+    { signal }
+  );
+
   return data.conversations;
 };
 
-export const getConversation = async (id) => {
+// GET SINGLE CONVERSATION
+
+export const getConversation = async (
+  id,
+  { signal } = {}
+) => {
   const { data } = await api.get(
-    `/conversations/${id}`
+    `/conversations/${id}`,
+    { signal }
   );
 
   return data.conversation;
 };
 
-// DISCOVER AND SEARCH USERS
+// DISCOVER USERS
 
 export const discoverUsers = async () => {
-  const { data } = await api.get("/users/discover");
+  const { data } = await api.get(
+    "/users/discover"
+  );
+
   return data.users;
 };
 
+// SEARCH USERS
+
 export const searchUsers = async (query) => {
-  const { data } = await api.get("/users/search", {
-    params: { q: query },
-  });
+  const { data } = await api.get(
+    "/users/search",
+    {
+      params: {
+        q: query,
+      },
+    }
+  );
 
   return data.users;
 };
 
 // CREATE PRIVATE CHAT
 
-export const createPrivateChat = async (userId) => {
+export const createPrivateChat = async (
+  userId
+) => {
   const { data } = await api.post(
     "/conversations/private",
     { userId }
@@ -59,14 +88,45 @@ export const createGroupChat = async (
 
 export const getMessages = async (
   conversationId,
-  before
+  before,
+  options = {}
 ) => {
+  if (!conversationId) {
+    throw new Error(
+      "Conversation ID is required."
+    );
+  }
+
+  const {
+    signal,
+    limit = DEFAULT_HISTORY_LIMIT,
+  } = options;
+
+  const numericLimit = Number(limit);
+
+  const safeLimit = Number.isFinite(
+    numericLimit
+  )
+    ? Math.min(
+        MAX_HISTORY_LIMIT,
+        Math.max(
+          1,
+          Math.trunc(numericLimit)
+        )
+      )
+    : DEFAULT_HISTORY_LIMIT;
+
   const { data } = await api.get(
     `/messages/${conversationId}`,
     {
+      signal,
+
       params: {
-        limit: 30,
-        ...(before ? { before } : {}),
+        limit: safeLimit,
+
+        ...(before
+          ? { before }
+          : {}),
       },
     }
   );
@@ -74,9 +134,53 @@ export const getMessages = async (
   return data;
 };
 
+// GET LATEST MESSAGES
+
+export const getLatestMessages = async (
+  conversationId,
+  options = {}
+) => {
+  return getMessages(
+    conversationId,
+    undefined,
+    options
+  );
+};
+
+// GET OLDER MESSAGES
+
+export const getOlderMessages = async (
+  conversationId,
+  before,
+  options = {}
+) => {
+  if (!before) {
+    throw new Error(
+      "Pagination cursor is required."
+    );
+  }
+
+  return getMessages(
+    conversationId,
+    before,
+    options
+  );
+};
+
+// CHECK CANCELED REQUEST
+
+export const isCanceledRequest = (
+  error
+) =>
+  error?.code === "ERR_CANCELED" ||
+  error?.name === "CanceledError" ||
+  error?.name === "AbortError";
+
 // CLEAR CHAT FOR CURRENT USER
 
-export const clearChat = async (conversationId) => {
+export const clearChat = async (
+  conversationId
+) => {
   const { data } = await api.patch(
     `/conversations/${conversationId}/clear`
   );
@@ -86,7 +190,9 @@ export const clearChat = async (conversationId) => {
 
 // DELETE CHAT FOR CURRENT USER
 
-export const deleteChat = async (conversationId) => {
+export const deleteChat = async (
+  conversationId
+) => {
   const { data } = await api.delete(
     `/conversations/${conversationId}`
   );
@@ -96,7 +202,9 @@ export const deleteChat = async (conversationId) => {
 
 // REOPEN DELETED CHAT
 
-export const reopenChat = async (conversationId) => {
+export const reopenChat = async (
+  conversationId
+) => {
   const { data } = await api.patch(
     `/conversations/${conversationId}/reopen`
   );
@@ -119,7 +227,7 @@ export const getOtherMember = (
 ) =>
   conversation?.members?.find(
     (member) =>
-      getId(member.userId) !== userId
+      getId(member.userId) !== getId(userId)
   )?.userId;
 
 // GET CHAT NAME
@@ -133,8 +241,10 @@ export const getChatName = (
   }
 
   return (
-    getOtherMember(conversation, userId)?.name ||
-    "Conversation"
+    getOtherMember(
+      conversation,
+      userId
+    )?.name || "Conversation"
   );
 };
 
@@ -143,7 +253,13 @@ export const getChatName = (
 export const formatTime = (value) => {
   if (!value) return "";
 
-  return new Date(value).toLocaleTimeString([], {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return date.toLocaleTimeString([], {
     hour: "numeric",
     minute: "2-digit",
   });
