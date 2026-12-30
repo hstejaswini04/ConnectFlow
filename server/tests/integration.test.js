@@ -1,3 +1,9 @@
+import dotenv from "dotenv";
+import mongoose from "mongoose";
+import bcrypt from "bcrypt";
+import User from "../src/models/User.js";
+
+dotenv.config();
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -32,17 +38,79 @@ const api = async (path, method = "GET", body, token) => {
 
 const registerUser = async (label) => {
   const username = `${label}_${suffix}`;
+  const password = "ConnectFlow@123";
 
-  const result = await api("/auth/register", "POST", {
+  if (!process.env.MONGODB_URI) {
+    throw new Error("Missing development database URI");
+  }
+
+  const uri = new URL(process.env.MONGODB_URI);
+
+  if (uri.pathname !== "/connectflow_v2_dev") {
+    throw new Error("Tests require connectflow_v2_dev");
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    await mongoose.connect(process.env.MONGODB_URI);
+  }
+
+  if (mongoose.connection.name !== "connectflow_v2_dev") {
+    throw new Error("Incorrect test database");
+  }
+
+  await User.create({
     name: `Test ${label}`,
     username,
     email: `${username}@example.com`,
-    password: "ConnectFlow@123",
+    passwordHash: await bcrypt.hash(password, 12),
+    isEmailVerified: true,
+    emailVerifiedAt: new Date(),
   });
 
-  assert.equal(result.status, 201);
+  const result = await api("/auth/login", "POST", {
+    identifier: username,
+    password,
+  });
+
+  assert.equal(result.status, 200);
+  assert.ok(result.data.accessToken);
 
   return result.data;
+};
+
+const connectUsers = async (sender, recipient) => {
+  const sent = await api(
+    "/connections/request",
+    "POST",
+    { userId: recipient.user.id },
+    sender.accessToken
+  );
+
+  assert.equal(sent.status, 200);
+
+  const incoming = await api(
+    "/connections/incoming",
+    "GET",
+    undefined,
+    recipient.accessToken
+  );
+
+  assert.equal(incoming.status, 200);
+
+  const request = incoming.data.requests.find(
+    item => String(item.user._id) === sender.user.id
+  );
+
+  assert.ok(request);
+
+  const accepted = await api(
+    "/connections/accept",
+    "POST",
+    { connectionId: request._id },
+    recipient.accessToken
+  );
+
+  assert.equal(accepted.status, 200);
 };
 
 const connectSocket = (token) =>
@@ -98,10 +166,11 @@ test("ConnectFlow backend integration", {
   let bobSocket;
   let charlieSocket;
 
-  t.after(() => {
+  t.after(async () => {
     aliceSocket?.disconnect();
     bobSocket?.disconnect();
     charlieSocket?.disconnect();
+    await mongoose.disconnect();
   });
 
   await t.test("01 - Backend health", async () => {
@@ -111,7 +180,7 @@ test("ConnectFlow backend integration", {
     assert.equal(result.data.database, "connected");
   });
 
-  await t.test("02 - Register three users", async () => {
+  await t.test("02 - Create verified test users and sign in", async () => {
     alice = await registerUser("alice");
     bob = await registerUser("bob");
     charlie = await registerUser("charlie");
@@ -119,6 +188,8 @@ test("ConnectFlow backend integration", {
     assert.ok(alice.accessToken);
     assert.ok(bob.accessToken);
     assert.ok(charlie.accessToken);
+    await connectUsers(alice, bob);
+    await connectUsers(alice, charlie);
   });
 
   await t.test("03 - User discovery", async () => {
